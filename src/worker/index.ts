@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { getPipelinePauseState } from "@/lib/admin/service";
 import { loadConfig, type XcuraConfig } from "@/lib/config";
 import { ensureDbReady } from "@/lib/db/bootstrap";
 import { checkDbReadiness, createDbClient } from "@/lib/db/client";
@@ -42,6 +43,7 @@ export interface WorkerCliOptions {
 export interface WorkerRunSummary {
   status: "ok" | "degraded";
   mode: "mock" | "dry_run_mock" | "dry_run" | "real_fail_closed";
+  paused: boolean;
   dbReady: boolean;
   dbEngine: string;
   curriculumCount: number;
@@ -106,19 +108,43 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
     const curriculumCount = Number(conceptCountRes.rows[0]?.cnt ?? 0);
     const providerStates = await listProviderStates(db);
     const providersReady = providerStates.filter((p) => p.status === "ready").length;
+    const pauseState = await getPipelinePauseState(db);
 
     if (dryRun) {
-      const previewPlan = await planEditorialBriefs(db, config, {
-        now,
-        maxBatchSize: Math.max(1, maxJobs),
-      });
+      const previewPlan = pauseState.generation_paused
+        ? { planned: [] }
+        : await planEditorialBriefs(db, config, {
+            now,
+            maxBatchSize: Math.max(1, maxJobs),
+          });
       return {
         status: readiness.ready ? "ok" : "degraded",
         mode: mock ? "dry_run_mock" : "dry_run",
+        paused: pauseState.generation_paused,
         dbReady: readiness.ready,
         dbEngine: readiness.engine,
         curriculumCount,
         plannedBriefs: previewPlan.planned.length,
+        jobsProcessed: 0,
+        jobsPublished: 0,
+        jobsDeferredOrQuarantined: 0,
+        recoveredExpiredLeases: 0,
+        providersReady,
+        paidInferenceBudgetUsd: config.paid_inference_budget_usd,
+        paidFallback: config.paid_fallback,
+        errors,
+      };
+    }
+
+    if (pauseState.generation_paused) {
+      return {
+        status: readiness.ready ? "ok" : "degraded",
+        mode: mock ? "mock" : "real_fail_closed",
+        paused: true,
+        dbReady: readiness.ready,
+        dbEngine: readiness.engine,
+        curriculumCount,
+        plannedBriefs: 0,
         jobsProcessed: 0,
         jobsPublished: 0,
         jobsDeferredOrQuarantined: 0,
@@ -284,6 +310,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
     return {
       status: readiness.ready && errors.length === 0 ? "ok" : "degraded",
       mode: mock ? "mock" : "real_fail_closed",
+      paused: false,
       dbReady: readiness.ready,
       dbEngine: readiness.engine,
       curriculumCount,
