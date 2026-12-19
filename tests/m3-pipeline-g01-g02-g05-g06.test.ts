@@ -255,6 +255,7 @@ describe("M3 Crash Recovery & Idempotency (G02)", () => {
           reviewer,
           timezone: TIMEZONE,
           now: FIXED_NOW,
+          resume: true,
           crashAfterStage: "published",
         }),
       ).rejects.toBeInstanceOf(SimulatedCrashError);

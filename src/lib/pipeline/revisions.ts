@@ -191,6 +191,7 @@ export async function publishArticleRevision(
       `UPDATE articles
        SET current_revision = $1,
            status = 'published',
+           withdrawal_reason = NULL,
            stale_after = COALESCE($2, stale_after)
        WHERE id = $3`,
       [revisionId, input.staleAfter ? input.staleAfter.toISOString() : null, input.articleId],
@@ -205,6 +206,7 @@ export async function publishArticleRevision(
           article_id: input.articleId,
           revision_id: revisionId,
           previous_revision_id: article.current_revision,
+          previous_status: article.status,
           version: nextVersion,
           quality_score: evaluatedReview.computedScore,
         }),
