@@ -60,7 +60,16 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() =>
-          caches.open(FEED_CACHE).then((cache) => cache.match(request)),
+          caches.open(FEED_CACHE).then((cache) =>
+            cache.match(request).then(
+              (cached) =>
+                cached ||
+                new Response(JSON.stringify({ ok: false, offline: true }), {
+                  status: 503,
+                  headers: { "content-type": "application/json" },
+                }),
+            ),
+          ),
         ),
     );
     return;
@@ -84,7 +93,10 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match("/")),
+          caches
+            .match(request)
+            .then((cached) => cached || caches.match("/"))
+            .then((fallback) => fallback || Response.error()),
         ),
     );
   }
