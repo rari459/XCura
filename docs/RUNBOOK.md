@@ -6,17 +6,25 @@ This runbook documents how to configure, migrate, run, back up, restore, monitor
 
 ## 1. Environment Variables
 
+Active runtime environment variables read by `src/`:
+
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Optional (dev/test); **Required** for PostgreSQL production | Unset (uses embedded `@electric-sql/pglite` in dev/test) | PostgreSQL connection string (`postgres://user:pass@host:5432/xcura`). |
+| `DATABASE_URL` | Optional (dev/test); **Required** for PostgreSQL production | Unset (uses embedded `@electric-sql/pglite` in dev/test) | PostgreSQL connection string (`postgres://user:pass@host:5432/xcura`) read by `src/lib/db/client.ts`. |
 | `XCURA_CURSOR_SECRET` | **Required** in `NODE_ENV=production` (`>= 32` chars) | Ephemeral dev secret in non-production | HMAC secret for signing pagination cursors (`src/lib/feed/cursor.ts`). Production fails fast if missing or `< 32` chars. |
-| `XCURA_INVITE_CODE` | Optional | Unset (DB-managed invite codes) | Bootstrap invite code for initial account registration via `POST /api/auth/register`. |
-| `XCURA_OWNER_EMAIL` / `XCURA_OWNER_PASSWORD` | Optional | Unset | Optional bootstrap owner credentials when initializing a fresh host. Never commit real credentials. |
-| `XCURA_CONFIG_PATH` | Optional | `seed/defaults.json` | Override path for validated `xcuraConfigSchema` JSON config. |
-| `XCURA_TIMEZONE` | Optional | `America/Los_Angeles` | IANA timezone for daily feed slots and `25/day` generation caps. |
-| `GEMINI_API_KEY` | Optional (never required) | Unset | Free-tier Gemini API key. **Fail-closed:** `gemini_free_api` remains ineligible unless `XCURA_GEMINI_BILLING_DISABLED_VERIFIED=true` is explicitly attested and verified. |
-| `XCURA_GEMINI_BILLING_DISABLED_VERIFIED` | Optional | `false` | Must be explicitly set to `true` only when the operator has verified that billing is disabled on the Gemini API project. |
-| `NODE_ENV` | Standard | `development` | Set to `production` for production builds/runtime (`next build && next start`). |
+| `XCURA_TIMEZONE` | Optional | `America/Los_Angeles` | IANA timezone for daily feed slots and `25/day` generation caps (`src/lib/config/loader.ts`). |
+| `XCURA_PAID_INFERENCE_BUDGET_USD` | Optional | `0` | Config override read by `src/lib/config/loader.ts`; hard-validated to strictly `0`. |
+| `XCURA_PAID_FALLBACK` | Optional | `false` | Config override read by `src/lib/config/loader.ts`; hard-validated to strictly `false`. |
+| `XCURA_DAILY_FEED_MAX` | Optional | `100` | Maximum daily feed items per user (`src/lib/config/loader.ts`; hard cap `<= 100`). |
+| `XCURA_DAILY_NEW_BRIEFS_MAX` | Optional | `25` | Maximum daily new brief starts (`src/lib/config/loader.ts`; hard cap `<= 25`). |
+| `XCURA_DAILY_FIRST_PUBLICATIONS_MAX` | Optional | `25` | Maximum daily first publications (`src/lib/config/loader.ts`; hard cap `<= 25`). |
+| `XCURA_UNSEEN_RESERVE_TARGET` | Optional | `300` | Target unseen published reserve size (`src/lib/config/loader.ts`). |
+| `NODE_ENV` | Standard | `development` | Set to `production` for production builds/runtime (`next build && next start`); controls `Secure` session cookies, cursor secret enforcement, and test-environment guards. |
+
+Notes on non-env configuration:
+- Base defaults are loaded from `seed/defaults.json` and validated against `xcuraConfigSchema`.
+- Invite codes and user/owner accounts are stored in PostgreSQL (`invite_codes`, `app_users`, `user_credentials`) rather than bootstrapped from environment variables.
+- Provider enablement and Gemini free-only billing verification are enforced via `ProviderOperatorConfig` (`billingStatus: "free_only_verified"`) and fail-closed capability probes (`src/lib/providers/policy.ts`), not runtime environment variables.
 
 Hard constraints enforced in code (`src/lib/config/schema.ts`):
 - `paid_inference_budget_usd` is strictly `0` (`$0` paid inference).
@@ -75,7 +83,7 @@ CLI flags:
 - Missed daily runs are caught up with `on_missed: catch_up_one` (at most one missed day per cycle, still bounded by `25/day` caps).
 
 ### Pausing & Resuming Generation
-Operators can pause or resume generation via the `/admin` UI or API:
+Operators can pause or resume generation via the owner-only Admin API (the `/admin` UI is planned for M5c):
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/admin/pause \
@@ -138,7 +146,7 @@ curl -X POST http://127.0.0.1:3000/api/admin/import \
   -d @./path/to/article-import.json
 ```
 
-Imports are also supported directly from the `/admin` dashboard UI.
+Note: Admin operations are currently API-only (`/api/admin/*`); the `/admin` dashboard UI is planned for M5c.
 
 ---
 
@@ -147,7 +155,7 @@ Imports are also supported directly from the `/admin` dashboard UI.
 Eligible providers (`src/lib/providers/`):
 1. `codex_cli` — Subscription/CLI-authenticated Codex CLI (`codex`).
 2. `claude_code` — Subscription/CLI-authenticated Claude Code CLI (`claude`).
-3. `gemini_free_api` — Gemini API **only** when billing is explicitly verified disabled (`XCURA_GEMINI_BILLING_DISABLED_VERIFIED=true`).
+3. `gemini_free_api` — Gemini API **only** when billing is explicitly verified disabled via operator config (`billingStatus: "free_only_verified"`) and a passing capability probe (`billingEnabled: false`, `freeTierOnly: true`) in `src/lib/providers/policy.ts`.
 
 Policy enforcement:
 - **Fail-closed probes:** Every provider must pass a local capability probe before being marked `ready`. Unprobed, unauthenticated, rate-limited, or billing-unverified providers are skipped without falling back to paid inference.
@@ -172,7 +180,8 @@ Policy enforcement:
 Works identically on PostgreSQL and PGlite without requiring external `pg_dump` binaries:
 
 ```bash
-# Export deterministic, dependency-ordered snapshot with SHA-256 integrity checksum
+# Export deterministic, dependency-ordered snapshot inside a REPEATABLE READ
+# transaction with a SHA-256 integrity checksum
 npm run db:backup -- --out backups/xcura-snapshot.json
 
 # Restore snapshot (verifies SHA-256 checksum, restores all 25 tables transactionally,
@@ -181,6 +190,8 @@ npm run db:restore -- --in backups/xcura-snapshot.json
 ```
 
 Snapshots preserve all operational tables including `articles`, `revisions`, `bookmarks`, `mastery`, `generation_days` (daily cap counters), `jobs`, `pipeline_controls`, and `audit_events`. Tampered snapshots fail checksum verification before any write occurs.
+
+> **PostgreSQL RLS Role Requirement:** Because 9 user-scoped tables enforce Row-Level Security (`preferences`, `feed_days`, `feed_slots`, `bookmarks`, `interactions`, `reading_state`, `mastery`, `user_interest`, `assessment_attempts` per `0002_m2_auth_and_state.sql` and `0003_m2_rls_hardening.sql`), `npm run db:backup` and `npm run db:restore` against PostgreSQL **must connect as a role with `BYPASSRLS`** (or the table owner / superuser). Running backup/restore as a restricted non-owner application role without `BYPASSRLS` will omit or reject RLS-protected rows when `app.current_user_id` is unset.
 
 ### Native PostgreSQL `pg_dump` / `pg_restore` (PostgreSQL Hosts)
 
@@ -203,7 +214,7 @@ Always test restores against a scratch database before relying on a backup in pr
 ## 9. Deployment Rollback
 
 1. **Pause generation first** (`POST /api/admin/pause` with `{ "paused": true }`) so no worker writes occur during rollback.
-2. **Content-only rollback:** Revisions are immutable. Withdraw a problematic article immediately via `POST /api/admin/articles/:id/withdraw` (or `/admin` UI) without redeploying the application.
+2. **Content-only rollback:** Revisions are immutable. Withdraw a problematic article immediately via `POST /api/admin/articles/:id/withdraw` without redeploying the application.
 3. **Application rollback:** Because all SQL migrations are additive-only and backward-compatible with `0001_init.sql` invariants, redeploy the previous container/git commit and restart `next start`.
 4. **Database rollback (if required):** Restore the pre-release snapshot using `npm run db:restore -- --in <snapshot.json>` or `pg_restore`, then run `GET /healthz` and `GET /api/admin/health` to verify readiness before resuming generation.
 

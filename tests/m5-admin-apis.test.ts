@@ -16,17 +16,15 @@ import { ApiError } from "@/lib/api/errors";
 import { createSessionForUser, createUserAccount } from "@/lib/auth";
 import { loadConfig } from "@/lib/config/loader";
 import { HARD_LIMITS } from "@/lib/config/schema";
-import { getDbClient, resetDbClient } from "@/lib/db";
-import { ensureDbReady } from "@/lib/db/bootstrap";
 import type { DbClient } from "@/lib/db/types";
 import { getLocalDay } from "@/lib/feed/calendar";
 import { runWorkerCycle } from "@/worker";
+import { cleanupTestDb, resetTestDb } from "./helpers/db-reset";
 
 const DUMMY_UUID = "00000000-0000-4000-8000-000000000001";
 
 async function setupUsers() {
-  const db = getDbClient();
-  await ensureDbReady(db, { seedIfEmpty: true });
+  const db = await resetTestDb({ seedIfEmpty: true });
 
   const reader = await createUserAccount(db, {
     email: "reader-m5@example.com",
@@ -53,11 +51,10 @@ async function setupUsers() {
 
 describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/briefs/withdraw)", () => {
   afterEach(async () => {
-    await resetDbClient();
+    await cleanupTestDb();
   });
 
   it("S01: rejects unauthenticated (401) and non-owner reader (403) on every /api/admin/* route", async () => {
-    await resetDbClient();
     const { readerCookie } = await setupUsers();
 
     const routes: Array<{ name: string; call: (cookie?: string) => Promise<Response> }> = [
@@ -159,7 +156,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("O01: GET /api/admin/health exposes reserve by bucket/domain, provider state, and explicit unknown quota/cost", async () => {
-    await resetDbClient();
     const { db, ownerCookie } = await setupUsers();
 
     const res = await getAdminHealth(
@@ -197,7 +193,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("POST /api/admin/pause toggles durable pause state, audits, and pauses worker execution", async () => {
-    await resetDbClient();
     const { db, ownerCookie } = await setupUsers();
 
     const pauseRes = await postAdminPause(
@@ -246,7 +241,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("POST /api/admin/briefs queues custom & planned briefs, obeys 25/day cap, and audits", async () => {
-    await resetDbClient();
     const { db, ownerCookie } = await setupUsers();
 
     // Custom discovery brief
@@ -322,7 +316,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("GET /api/admin/jobs & POST /api/admin/jobs/:id/retry list, filter, requeue, bump fencing_token, and block active leases", async () => {
-    await resetDbClient();
     const { db, ownerCookie } = await setupUsers();
 
     // Create a brief job via admin API
@@ -397,7 +390,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("POST /api/admin/articles/:id/withdraw supports revalidate and withdraw while preserving revisions & bookmarks", async () => {
-    await resetDbClient();
     const { db, ownerCookie, reader } = await setupUsers();
 
     const articleRes = await db.query<{ id: string }>(
@@ -466,7 +458,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("M5a hardening: plan_next cap-race audits admin.brief.rejected and throws 429 RATE_LIMITED instead of returning 201 with created_count 0", async () => {
-    await resetDbClient();
     const { db, owner } = await setupUsers();
     const config = loadConfig();
     const now = new Date();
@@ -520,7 +511,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("M5a hardening: setPipelinePauseState rolls back pipeline_controls when audit_events write fails", async () => {
-    await resetDbClient();
     const { db, owner } = await setupUsers();
 
     const failingAuditDb: DbClient = {
@@ -561,7 +551,6 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
   });
 
   it("M5a hardening: worker drainJobs re-checks pause state mid-cycle and stops claiming additional jobs", async () => {
-    await resetDbClient();
     const { db, owner, ownerCookie } = await setupUsers();
 
     // Queue 2 runnable briefs

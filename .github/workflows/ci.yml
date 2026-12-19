@@ -83,7 +83,7 @@ jobs:
         run: npm run db:migrate
 
       - name: Run backup/restore & admin API tests against PostgreSQL
-        run: npx vitest run tests/m5-backup-restore-o01.test.ts tests/m5-admin-apis.test.ts tests/m5-feed-latency.test.ts
+        run: npx vitest run --no-file-parallelism tests/m5-backup-restore-o01.test.ts tests/m5-admin-apis.test.ts tests/m5-feed-latency.test.ts
 
       - name: Verify backup & restore CLI round-trip against PostgreSQL
         run: |

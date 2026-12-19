@@ -2,26 +2,25 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createUserAccount } from "@/lib/auth";
 import { loadConfig } from "@/lib/config/loader";
-import { getDbClient, resetDbClient } from "@/lib/db";
 import {
+  BACKUP_TABLES,
   exportDatabaseSnapshot,
   restoreDatabaseSnapshot,
   verifySnapshotChecksum,
   wipeDatabaseTables,
 } from "@/lib/db/backup";
-import { ensureDbReady } from "@/lib/db/bootstrap";
+import type { DbClient } from "@/lib/db/types";
 import { getLocalDay } from "@/lib/feed/calendar";
 import { setPipelinePauseState, writeAdminAuditEvent } from "@/lib/admin/service";
+import { cleanupTestDb, resetTestDb } from "./helpers/db-reset";
 
 describe("M5 Backup & Restore Round-Trip (O01)", () => {
   afterEach(async () => {
-    await resetDbClient();
+    await cleanupTestDb();
   });
 
   it("O01: backup -> wipe -> restore preserves articles, revisions, bookmarks, mastery, daily cap counters, and audit sequence", async () => {
-    await resetDbClient();
-    const db = getDbClient();
-    await ensureDbReady(db, { seedIfEmpty: true });
+    const db = await resetTestDb({ seedIfEmpty: true });
 
     const config = loadConfig();
     const today = getLocalDay(new Date(), config.timezone);
@@ -165,5 +164,62 @@ describe("M5 Backup & Restore Round-Trip (O01)", () => {
       `SELECT COUNT(*)::text AS cnt FROM audit_events WHERE action = 'admin.post_restore.check'`,
     );
     expect(Number(postAudit.rows[0]!.cnt)).toBe(1);
+  });
+
+  it("M5b hardening: exports inside a single REPEATABLE READ transaction and round-trips JSONB string values", async () => {
+    const db = await resetTestDb({ seedIfEmpty: true });
+
+    // Insert a JSONB column whose value is a JSON string (not an object/array)
+    await db.query(
+      `INSERT INTO audit_events (actor, action, details)
+       VALUES ($1, $2, $3::jsonb)`,
+      ["system", "backup.jsonb_string.test", JSON.stringify("plain-jsonb-string-value")],
+    );
+
+    let transactionCalls = 0;
+    let outerQueryCalls = 0;
+    const txSqlLog: string[] = [];
+
+    const spyDb: DbClient = {
+      engine: db.engine,
+      query: (sql, params) => {
+        outerQueryCalls += 1;
+        return db.query(sql, params);
+      },
+      exec: (sql) => db.exec(sql),
+      close: () => db.close(),
+      transaction: (fn) => {
+        transactionCalls += 1;
+        return db.transaction((tx) =>
+          fn({
+            exec: (sql) => tx.exec(sql),
+            query: (sql, params) => {
+              txSqlLog.push(sql);
+              return tx.query(sql, params);
+            },
+          }),
+        );
+      },
+    };
+
+    const snapshot = await exportDatabaseSnapshot(spyDb);
+    expect(transactionCalls).toBe(1);
+    expect(outerQueryCalls).toBe(0);
+    expect(txSqlLog[0]).toBe("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    expect(txSqlLog.length).toBe(1 + BACKUP_TABLES.length);
+    expect(verifySnapshotChecksum(snapshot)).toBe(true);
+
+    // Wipe and restore — must properly JSON.stringify JSONB string values
+    await wipeDatabaseTables(db);
+    const restoreSummary = await restoreDatabaseSnapshot(db, snapshot);
+    expect(restoreSummary.sha256).toBe(snapshot.sha256);
+
+    const restoredRow = await db.query<{ details: unknown }>(
+      `SELECT details FROM audit_events WHERE action = 'backup.jsonb_string.test'`,
+    );
+    expect(restoredRow.rows[0]?.details).toBe("plain-jsonb-string-value");
+
+    const postRestoreSnapshot = await exportDatabaseSnapshot(db);
+    expect(postRestoreSnapshot.sha256).toBe(snapshot.sha256);
   });
 });

@@ -2,10 +2,10 @@ import crypto from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createUserAccount } from "@/lib/auth";
-import { getDbClient, resetDbClient, type DbClient, type DbTxClient } from "@/lib/db";
-import { ensureDbReady } from "@/lib/db/bootstrap";
+import type { DbClient, DbTxClient } from "@/lib/db";
 import { getFeedPage } from "@/lib/feed/service";
 import type { ArticlePayload } from "@/lib/schemas/article";
+import { cleanupTestDb, resetTestDb } from "./helpers/db-reset";
 
 function createQueryCountingDb(inner: DbClient): {
   db: DbClient;
@@ -56,13 +56,11 @@ function percentile(values: number[], p: number): number {
 
 describe("M5 Feed Latency Benchmark & Zero N+1 Regression", () => {
   afterEach(async () => {
-    await resetDbClient();
+    await cleanupTestDb();
   });
 
   it("serves feed pages in <500ms p95 locally with 120+ synthetic articles and O(1) SQL queries (zero N+1)", async () => {
-    await resetDbClient();
-    const rawDb = getDbClient();
-    await ensureDbReady(rawDb, { seedIfEmpty: true });
+    const rawDb = await resetTestDb({ seedIfEmpty: true });
 
     const user = await createUserAccount(rawDb, {
       email: "bench-reader@example.com",

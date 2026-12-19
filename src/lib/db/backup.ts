@@ -118,20 +118,24 @@ export async function exportDatabaseSnapshot(
   const tables = {} as Record<BackupTableName, Array<Record<string, unknown>>>;
   const rowCounts = {} as Record<BackupTableName, number>;
 
-  for (const table of BACKUP_TABLES) {
-    const res = await db.query<Record<string, unknown>>(
-      `SELECT * FROM ${table} ORDER BY ${TABLE_ORDER_BY[table]}`,
-    );
-    const normalized = res.rows.map((row) => {
-      const out: Record<string, unknown> = {};
-      for (const key of Object.keys(row).sort()) {
-        out[key] = normalizeRowValue(row[key]);
-      }
-      return out;
-    });
-    tables[table] = normalized;
-    rowCounts[table] = normalized.length;
-  }
+  await db.transaction(async (tx) => {
+    await tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+
+    for (const table of BACKUP_TABLES) {
+      const res = await tx.query<Record<string, unknown>>(
+        `SELECT * FROM ${table} ORDER BY ${TABLE_ORDER_BY[table]}`,
+      );
+      const normalized = res.rows.map((row) => {
+        const out: Record<string, unknown> = {};
+        for (const key of Object.keys(row).sort()) {
+          out[key] = normalizeRowValue(row[key]);
+        }
+        return out;
+      });
+      tables[table] = normalized;
+      rowCounts[table] = normalized.length;
+    }
+  });
 
   const sha256 = computeTablesChecksum(tables);
 
@@ -171,7 +175,7 @@ function serializeParam(
 ): unknown {
   if (value === null || value === undefined) return null;
   const jsonbCols = JSONB_COLUMNS[table];
-  if (jsonbCols?.has(column) && typeof value !== "string") {
+  if (jsonbCols?.has(column)) {
     return JSON.stringify(value);
   }
   return value;
