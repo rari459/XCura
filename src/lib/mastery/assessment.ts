@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { setTransactionUserContext, type AuthSession } from "@/lib/auth";
 import type { DbClient } from "@/lib/db";
-import { getLocalDay, loadUserPreferences } from "@/lib/feed";
+import { loadUserPreferences, resolveActiveFeedDay } from "@/lib/feed";
 import type { ArticlePayload } from "@/lib/schemas/article";
 import type { MasteryEvidenceLevel } from "@/lib/ui/types";
 
@@ -73,7 +73,7 @@ export async function submitAssessmentAnswer(
     await setTransactionUserContext(tx, auth.userId);
 
     // Check preferences — F10: if assessments disabled, reject quiz submission
-    const { config: prefs } = await loadUserPreferences(tx, auth.userId);
+    const { version: prefsVersion, config: prefs } = await loadUserPreferences(tx, auth.userId);
     if (!prefs.assessments) {
       throw new ApiError(
         400,
@@ -117,7 +117,14 @@ export async function submitAssessmentAnswer(
       [auth.userId],
     );
     const tz = userRes.rows[0]?.timezone ?? auth.timezone;
-    const answeredDay = getLocalDay(now, tz);
+    const resolvedDay = await resolveActiveFeedDay(tx, auth.userId, tz, now);
+    await tx.query(
+      `INSERT INTO feed_days (user_id, day, timezone, prefs_version)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, day) DO NOTHING`,
+      [auth.userId, resolvedDay.day, resolvedDay.timezone, prefsVersion],
+    );
+    const answeredDay = resolvedDay.day;
 
     // Check existing credited attempt for (user, article, revision, question_version, answered_day)
     const existingAttemptRes = await tx.query<{

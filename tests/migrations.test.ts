@@ -53,12 +53,20 @@ describe("SQL migrations against PostgreSQL", () => {
     db = createDbClient({ databaseUrl: "" });
 
     const first = await runMigrations(db);
-    expect(first.applied).toEqual(["0001_init.sql", "0002_m2_auth_and_state.sql"]);
+    expect(first.applied).toEqual([
+      "0001_init.sql",
+      "0002_m2_auth_and_state.sql",
+      "0003_m2_rls_hardening.sql",
+    ]);
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(db);
     expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(["0001_init.sql", "0002_m2_auth_and_state.sql"]);
+    expect(second.skipped).toEqual([
+      "0001_init.sql",
+      "0002_m2_auth_and_state.sql",
+      "0003_m2_rls_hardening.sql",
+    ]);
 
     const tablesResult = await db.query<{ table_name: string }>(
       `SELECT table_name
