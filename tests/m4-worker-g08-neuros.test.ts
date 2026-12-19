@@ -376,4 +376,237 @@ describe("M4 Worker Lease Recovery, Fencing Tokens, Scheduler Catch-Up & NeurOs 
     expect(mockRun.paidInferenceBudgetUsd).toBe(0);
     expect(mockRun.paidFallback).toBe(false);
   });
+
+  it("M4 hardening: drains remaining same-day queued/retry_wait/expired-lease jobs while keeping planner/sweeps idempotent", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const t1 = new Date("2026-12-22T18:00:00.000Z"); // 10:00 PST
+    const mockSuite = createMockProviderSuite();
+    const candidateRows = await db.query<{
+      id: string;
+      domain: string;
+      title: string;
+      classification: "fundamental" | "applied";
+    }>(
+      `SELECT id, domain, title, classification
+       FROM concepts
+       WHERE id NOT IN (SELECT concept_id FROM articles WHERE concept_id IS NOT NULL)
+       ORDER BY id ASC
+       LIMIT 2`,
+    );
+    expect(candidateRows.rows.length).toBe(2);
+
+    const extraBriefs = await mockSuite.planner.planBriefs({
+      available_brief_slots: 2,
+      unseen_reserve_count: 0,
+      unseen_reserve_target: 10,
+      candidate_concepts: candidateRows.rows,
+    });
+
+    // Enqueue 2 jobs: one queued now, one in retry_wait due in 2 minutes
+    const job1 = await claimNewBriefJob(db, {
+      briefKey: "m4-same-day-drain-1",
+      brief: extraBriefs[0]!,
+      generationDay: "2026-12-22",
+      timezone: TIMEZONE,
+    });
+    const job2 = await claimNewBriefJob(db, {
+      briefKey: "m4-same-day-drain-2",
+      brief: extraBriefs[1]!,
+      generationDay: "2026-12-22",
+      timezone: TIMEZONE,
+    });
+    expect(job1.granted).toBe(true);
+    expect(job2.granted).toBe(true);
+
+    await db.query(`UPDATE jobs SET available_at = $1 WHERE id = $2`, [
+      t1.toISOString(),
+      job1.jobId,
+    ]);
+    await db.query(
+      `UPDATE jobs SET status = 'retry_wait', available_at = $1 WHERE id = $2`,
+      [new Date(t1.getTime() + 120_000).toISOString(), job2.jobId],
+    );
+
+    // First same-day run with maxJobs=1 drains job1 and completes planner/health_sweep/stale_source_check
+    const run1 = await runWorkerCycle({
+      db,
+      mock: true,
+      maxJobs: 1,
+      now: t1,
+    });
+    expect(run1.status).toBe("ok");
+    expect(run1.jobsProcessed).toBe(1);
+    expect(run1.jobsPublished).toBe(1);
+    expect(run1.scheduler?.windows.find((w) => w.jobName === "planner")?.reason).toBe("completed");
+
+    // Simulate an expired lease on another queued job created by the planner
+    const remainingQueued = await db.query<{ id: string }>(
+      `SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1`,
+    );
+    const expiredJobId = remainingQueued.rows[0]?.id;
+    if (expiredJobId) {
+      await db.query(
+        `UPDATE jobs SET status = 'leased', lease_until = $1, fencing_token = 1 WHERE id = $2`,
+        [new Date(t1.getTime() + 60_000).toISOString(), expiredJobId],
+      );
+    }
+
+    // Second same-day run 5 minutes later: planner/sweeps stay already_ran, but retry_wait + expired lease drain!
+    const t2 = new Date(t1.getTime() + 5 * 60_000);
+    const run2 = await runWorkerCycle({
+      db,
+      mock: true,
+      maxJobs: 3,
+      now: t2,
+    });
+    expect(run2.status).toBe("ok");
+    expect(run2.scheduler?.windows.find((w) => w.jobName === "planner")?.reason).toBe(
+      "already_ran",
+    );
+    expect(run2.scheduler?.windows.find((w) => w.jobName === "health_sweep")?.reason).toBe(
+      "already_ran",
+    );
+    expect(run2.scheduler?.windows.find((w) => w.jobName === "stale_source_check")?.reason).toBe(
+      "already_ran",
+    );
+    expect(run2.jobsProcessed).toBeGreaterThanOrEqual(expiredJobId ? 2 : 1);
+    if (expiredJobId) {
+      expect(run2.recoveredExpiredLeases).toBe(1);
+      const expiredRow = await db.query<{ status: string; fencing_token: number }>(
+        `SELECT status, fencing_token FROM jobs WHERE id = $1`,
+        [expiredJobId],
+      );
+      expect(["published", "quarantined", "rejected"]).toContain(expiredRow.rows[0]?.status);
+      expect(Number(expiredRow.rows[0]?.fencing_token)).toBeGreaterThanOrEqual(2);
+    }
+
+    const job2Row = await db.query<{ status: string }>(`SELECT status FROM jobs WHERE id = $1`, [
+      job2.jobId,
+    ]);
+    expect(["published", "quarantined", "rejected"]).toContain(job2Row.rows[0]?.status);
+  });
+
+  it("M4 hardening: reclaims failed and stale running schedule windows, and schedules retry on drainJobs catch", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+    const config = loadConfig();
+
+    const now = new Date("2026-12-22T22:00:00.000Z");
+
+    // 1. Failed window is reclaimed on next catch-up
+    let workerAttempts = 0;
+    const failedReport = await runSchedulerCatchUp(db, config, {
+      now,
+      maxBatchSize: 1,
+      onWorkerWindowDue: async () => {
+        workerAttempts += 1;
+        throw new Error("Transient worker crash");
+      },
+    });
+    expect(failedReport.windows.find((w) => w.jobName === "worker")?.reason).toBe("failed");
+    expect(workerAttempts).toBe(1);
+
+    const recoveredFailed = await runSchedulerCatchUp(db, config, {
+      now: new Date(now.getTime() + 60_000),
+      maxBatchSize: 1,
+      onWorkerWindowDue: async () => {
+        workerAttempts += 1;
+        return { recovered: true };
+      },
+    });
+    expect(recoveredFailed.windows.find((w) => w.jobName === "worker")?.reason).toBe("completed");
+    expect(workerAttempts).toBe(2);
+
+    // 2. Fresh running window is NOT reclaimed; stale running window IS reclaimed
+    await db.query(
+      `UPDATE scheduler_runs
+       SET status = 'running', started_at = $1, completed_at = NULL
+       WHERE job_name = 'worker' AND window_key = '2026-12-22'`,
+      [new Date(now.getTime() + 60_000).toISOString()],
+    );
+    const freshRunning = await runSchedulerCatchUp(db, config, {
+      now: new Date(now.getTime() + 120_000),
+      staleWindowMs: 10 * 60_000,
+      onWorkerWindowDue: async () => {
+        workerAttempts += 1;
+        return { shouldNotRun: true };
+      },
+    });
+    expect(freshRunning.windows.find((w) => w.jobName === "worker")?.reason).toBe("already_ran");
+    expect(workerAttempts).toBe(2);
+
+    const staleReclaimed = await runSchedulerCatchUp(db, config, {
+      now: new Date(now.getTime() + 20 * 60_000),
+      staleWindowMs: 10 * 60_000,
+      onWorkerWindowDue: async () => {
+        workerAttempts += 1;
+        return { reclaimedStale: true };
+      },
+    });
+    expect(staleReclaimed.windows.find((w) => w.jobName === "worker")?.reason).toBe("completed");
+    expect(workerAttempts).toBe(3);
+
+    // 3. Unexpected error inside drainJobs catch block calls scheduleJobRetryOrFail instead of leaving leased
+    await db.query(`DELETE FROM jobs`);
+    const mockSuite = createMockProviderSuite();
+    const conceptRow = await db.query<{
+      id: string;
+      domain: string;
+      title: string;
+      classification: "fundamental" | "applied";
+    }>(
+      `SELECT id, domain, title, classification
+       FROM concepts
+       WHERE id NOT IN (SELECT concept_id FROM articles WHERE concept_id IS NOT NULL)
+       ORDER BY id ASC
+       LIMIT 1`,
+    );
+    const brief = (await mockSuite.planner.planBriefs({
+      available_brief_slots: 1,
+      unseen_reserve_count: 0,
+      unseen_reserve_target: 10,
+      candidate_concepts: conceptRow.rows,
+    }))[0]!;
+    const created = await claimNewBriefJob(db, {
+      briefKey: "m4-drain-catch-retry-test",
+      brief,
+      generationDay: "2026-12-22",
+      timezone: TIMEZONE,
+    });
+    await db.query(`UPDATE jobs SET available_at = $1 WHERE id = $2`, [
+      now.toISOString(),
+      created.jobId,
+    ]);
+
+    const throwingFleet = new Proxy(createDefaultProviderFleetConfig(), {
+      get() {
+        throw new Error("Simulated unexpected provider fleet error");
+      },
+    });
+
+    const failedCycle = await runWorkerCycle({
+      db,
+      mock: false,
+      maxJobs: 1,
+      now,
+      fleetConfig: throwingFleet,
+    });
+    expect(failedCycle.status).toBe("degraded");
+    expect(failedCycle.errors.length).toBeGreaterThan(0);
+
+    const jobAfterCatch = await db.query<{
+      status: string;
+      attempts: number;
+      lease_until: string | null;
+      last_error: string | null;
+    }>(`SELECT status, attempts, lease_until, last_error FROM jobs WHERE id = $1`, [created.jobId]);
+    expect(jobAfterCatch.rows[0]?.status).toBe("retry_wait");
+    expect(jobAfterCatch.rows[0]?.attempts).toBe(1);
+    expect(jobAfterCatch.rows[0]?.lease_until).toBeNull();
+    expect(jobAfterCatch.rows[0]?.last_error).toContain("Simulated unexpected provider fleet error");
+  });
 });

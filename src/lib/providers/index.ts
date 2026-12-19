@@ -14,6 +14,7 @@ export {
 } from "./policy";
 export {
   checkProviderEligibility,
+  claimProviderAttempt,
   getProviderState,
   listProviderStates,
   recordProviderAttempt,
@@ -58,6 +59,7 @@ export type {
   ProviderProbeTransport,
 } from "./policy";
 export type {
+  ProviderAttemptClaimResult,
   ProviderEligibilityResult,
   ProviderFailureInput,
   ProviderFailureKind,

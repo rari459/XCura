@@ -6,6 +6,7 @@ import { getDbClient, resetDbClient } from "@/lib/db";
 import { ensureDbReady } from "@/lib/db/bootstrap";
 import {
   checkProviderEligibility,
+  claimProviderAttempt,
   createClaudeCodeAdapter,
   createCodexCliAdapter,
   createDefaultProviderFleetConfig,
@@ -466,5 +467,80 @@ describe("M4 Provider Capability Probes, Fail-Closed Adapters, Routing & Redacti
     expect(body.ai_providers.paid_inference_enabled).toBe(false);
     expect(body.ai_providers.paid_fallback).toBe(false);
     expect(body.ai_providers.states.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("M4 hardening: atomically enforces daily attempt cap under concurrent claims and upserts provider failures", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const fleet = createDefaultProviderFleetConfig();
+    const codexConfig = { ...fleet.codex_cli, enabled: true, dailyAttemptCap: 2 };
+
+    await runProviderCapabilityProbe(db, "codex_cli", codexConfig, {
+      transport: {
+        isSimulated: true,
+        async probe() {
+          return { available: true, authenticated: true, policyAllowed: true };
+        },
+      },
+      now: NOW,
+    });
+
+    // 5 concurrent attempt claims against dailyAttemptCap = 2 -> exactly 2 succeed
+    const claimResults = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        claimProviderAttempt(db, "codex_cli", codexConfig, {
+          generationDay: "2026-12-20",
+          now: NOW,
+        }),
+      ),
+    );
+    const granted = claimResults.filter((r) => r.claimed);
+    const rejected = claimResults.filter((r) => !r.claimed);
+    expect(granted.length).toBe(2);
+    expect(rejected.length).toBe(3);
+    expect(rejected.every((r) => r.reasonCode === "PROVIDER_DAILY_ATTEMPT_CAP_REACHED")).toBe(true);
+
+    const codexState = await getProviderState(db, "codex_cli");
+    expect(codexState?.attempts_today).toBe(2);
+
+    // recordProviderFailure upserts cleanly when no provider_state row exists yet
+    const beforeMissing = await getProviderState(db, "claude_code");
+    expect(beforeMissing).toBeNull();
+
+    const firstFail = await recordProviderFailure(
+      db,
+      "claude_code",
+      { kind: "transient", message: "initial timeout" },
+      { now: NOW },
+    );
+    expect(firstFail.status).toBe("unverified");
+    expect(firstFail.cooldownUntil).toBeNull();
+
+    // Concurrent transient failures increment consecutive_failures atomically without lost updates
+    await Promise.all([
+      recordProviderFailure(db, "claude_code", { kind: "transient", message: "timeout 2" }, { now: NOW }),
+      recordProviderFailure(db, "claude_code", { kind: "transient", message: "timeout 3" }, { now: NOW }),
+      recordProviderFailure(db, "claude_code", { kind: "transient", message: "timeout 4" }, { now: NOW }),
+    ]);
+
+    const claudeAfter = await getProviderState(db, "claude_code");
+    expect(claudeAfter?.consecutive_failures).toBe(4);
+    expect(claudeAfter?.status).toBe("cooldown");
+    expect(claudeAfter?.cooldown_until).not.toBeNull();
+
+    // Rate limit without explicit Retry-After upserts on missing row too
+    const geminiRateLimit = await recordProviderFailure(
+      db,
+      "gemini_free_api",
+      { kind: "rate_limit", message: "429 quota" },
+      { now: NOW },
+    );
+    expect(geminiRateLimit.status).toBe("cooldown");
+    expect(geminiRateLimit.cooldownUntil).not.toBeNull();
+    const geminiState = await getProviderState(db, "gemini_free_api");
+    expect(geminiState?.consecutive_failures).toBe(1);
+    expect(geminiState?.status).toBe("cooldown");
   });
 });

@@ -100,18 +100,28 @@ export function isScheduleWindowDue(jobName: SchedulerJobName, clock: LocalSched
   }
 }
 
+export const DEFAULT_STALE_SCHEDULE_WINDOW_MS = 15 * 60_000;
+
 async function claimScheduleWindow(
   db: DbClient,
   jobName: SchedulerJobName,
   windowKey: string,
   now: Date,
+  staleWindowMs: number = DEFAULT_STALE_SCHEDULE_WINDOW_MS,
 ): Promise<boolean> {
+  const staleBeforeIso = new Date(now.getTime() - staleWindowMs).toISOString();
   const res = await db.query<{ job_name: string }>(
-    `INSERT INTO scheduler_runs (job_name, window_key, status, started_at)
-     VALUES ($1, $2, 'running', $3)
-     ON CONFLICT (job_name, window_key) DO NOTHING
+    `INSERT INTO scheduler_runs (job_name, window_key, status, started_at, completed_at, summary)
+     VALUES ($1, $2, 'running', $3, NULL, '{}'::jsonb)
+     ON CONFLICT (job_name, window_key) DO UPDATE
+       SET status = 'running',
+           started_at = EXCLUDED.started_at,
+           completed_at = NULL,
+           summary = '{}'::jsonb
+       WHERE scheduler_runs.status = 'failed'
+          OR (scheduler_runs.status = 'running' AND scheduler_runs.started_at <= $4)
      RETURNING job_name`,
-    [jobName, windowKey, now.toISOString()],
+    [jobName, windowKey, now.toISOString(), staleBeforeIso],
   );
   return res.rows.length > 0;
 }
@@ -273,12 +283,14 @@ export async function runSchedulerCatchUp(
     forceRun?: boolean;
     maxBatchSize?: number;
     userId?: string;
+    staleWindowMs?: number;
     onWorkerWindowDue?: () => Promise<Record<string, unknown>>;
   } = {},
 ): Promise<SchedulerCatchUpReport> {
   const now = options.now ?? new Date();
   const clock = getLocalScheduleClock(now, config.timezone);
   const windows: ScheduleWindowOutcome[] = [];
+  const staleWindowMs = options.staleWindowMs ?? DEFAULT_STALE_SCHEDULE_WINDOW_MS;
 
   const runOne = async (
     jobName: SchedulerJobName,
@@ -296,7 +308,7 @@ export async function runSchedulerCatchUp(
       return;
     }
 
-    const claimed = await claimScheduleWindow(db, jobName, windowKey, now);
+    const claimed = await claimScheduleWindow(db, jobName, windowKey, now, staleWindowMs);
     if (!claimed) {
       windows.push({
         jobName,

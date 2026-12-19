@@ -36,6 +36,10 @@ export interface ProviderEligibilityResult {
   dailyAttemptCap: number;
 }
 
+export interface ProviderAttemptClaimResult extends ProviderEligibilityResult {
+  claimed: boolean;
+}
+
 export type ProviderFailureKind =
   | "auth_failure"
   | "rate_limit"
@@ -103,21 +107,11 @@ export async function listProviderStates(db: DbClient): Promise<ProviderStateRec
   return res.rows.map(sanitizeProviderRow);
 }
 
-export async function checkProviderEligibility(
-  db: DbClient,
+function checkStaticOperatorConfig(
   provider: EligibleProvider,
   operatorConfig: ProviderOperatorConfig,
-  options: {
-    generationDay: string;
-    now?: Date;
-  },
-): Promise<ProviderEligibilityResult> {
-  const now = options.now ?? new Date();
-  const effectiveCap = Math.min(
-    Math.max(1, operatorConfig.dailyAttemptCap),
-    PROVIDER_LIMITS.MAX_DAILY_ATTEMPT_CAP,
-  );
-
+  effectiveCap: number,
+): ProviderEligibilityResult | null {
   if ((operatorConfig as { paidFallback?: unknown }).paidFallback !== false) {
     return {
       eligible: false,
@@ -145,7 +139,16 @@ export async function checkProviderEligibility(
     };
   }
 
-  const state = await getProviderState(db, provider);
+  return null;
+}
+
+function evaluateProviderStateEligibility(
+  provider: EligibleProvider,
+  state: ProviderStateRecord | null,
+  effectiveCap: number,
+  generationDay: string,
+  now: Date,
+): ProviderEligibilityResult {
   if (!state) {
     return {
       eligible: false,
@@ -155,7 +158,7 @@ export async function checkProviderEligibility(
     };
   }
 
-  const attemptsToday = state.attempts_day === options.generationDay ? state.attempts_today : 0;
+  const attemptsToday = state.attempts_day === generationDay ? state.attempts_today : 0;
 
   if (state.status === "auth_failed") {
     return {
@@ -257,6 +260,109 @@ export async function checkProviderEligibility(
   };
 }
 
+export async function checkProviderEligibility(
+  db: DbClient,
+  provider: EligibleProvider,
+  operatorConfig: ProviderOperatorConfig,
+  options: {
+    generationDay: string;
+    now?: Date;
+  },
+): Promise<ProviderEligibilityResult> {
+  const now = options.now ?? new Date();
+  const effectiveCap = Math.min(
+    Math.max(1, operatorConfig.dailyAttemptCap),
+    PROVIDER_LIMITS.MAX_DAILY_ATTEMPT_CAP,
+  );
+
+  const staticReject = checkStaticOperatorConfig(provider, operatorConfig, effectiveCap);
+  if (staticReject) {
+    return staticReject;
+  }
+
+  const state = await getProviderState(db, provider);
+  return evaluateProviderStateEligibility(provider, state, effectiveCap, options.generationDay, now);
+}
+
+/**
+ * Atomically checks provider eligibility and consumes one daily attempt slot
+ * inside a transaction (`SELECT ... FOR UPDATE` + conditional `UPDATE ... WHERE`)
+ * so concurrent workers cannot race past `dailyAttemptCap`.
+ */
+export async function claimProviderAttempt(
+  db: DbClient,
+  provider: EligibleProvider,
+  operatorConfig: ProviderOperatorConfig,
+  options: {
+    generationDay: string;
+    now?: Date;
+  },
+): Promise<ProviderAttemptClaimResult> {
+  const now = options.now ?? new Date();
+  const nowIso = now.toISOString();
+  const effectiveCap = Math.min(
+    Math.max(1, operatorConfig.dailyAttemptCap),
+    PROVIDER_LIMITS.MAX_DAILY_ATTEMPT_CAP,
+  );
+
+  const staticReject = checkStaticOperatorConfig(provider, operatorConfig, effectiveCap);
+  if (staticReject) {
+    return { ...staticReject, claimed: false };
+  }
+
+  return db.transaction(async (tx) => {
+    const lockedRes = await tx.query<Record<string, unknown>>(
+      `SELECT provider, status, cooldown_until, capability_evidence,
+              consecutive_failures, attempts_today, attempts_day::text AS attempts_day,
+              last_error, last_probe_at, updated_at
+       FROM provider_state
+       WHERE provider = $1
+       FOR UPDATE`,
+      [provider],
+    );
+    const state = lockedRes.rows[0] ? sanitizeProviderRow(lockedRes.rows[0]) : null;
+    const eligibility = evaluateProviderStateEligibility(
+      provider,
+      state,
+      effectiveCap,
+      options.generationDay,
+      now,
+    );
+    if (!eligibility.eligible) {
+      return { ...eligibility, claimed: false };
+    }
+
+    const updatedRes = await tx.query<{ attempts_today: number }>(
+      `UPDATE provider_state
+       SET attempts_today = CASE WHEN attempts_day = $2::date THEN attempts_today + 1 ELSE 1 END,
+           attempts_day = $2::date,
+           updated_at = $3
+       WHERE provider = $1
+         AND (CASE WHEN attempts_day = $2::date THEN attempts_today ELSE 0 END) < $4
+       RETURNING attempts_today`,
+      [provider, options.generationDay, nowIso, effectiveCap],
+    );
+
+    if (updatedRes.rows.length === 0) {
+      return {
+        eligible: false,
+        claimed: false,
+        reasonCode: "PROVIDER_DAILY_ATTEMPT_CAP_REACHED",
+        attemptsToday: effectiveCap,
+        dailyAttemptCap: effectiveCap,
+      };
+    }
+
+    return {
+      eligible: true,
+      claimed: true,
+      reasonCode: "ELIGIBLE",
+      attemptsToday: Number(updatedRes.rows[0]?.attempts_today ?? eligibility.attemptsToday + 1),
+      dailyAttemptCap: effectiveCap,
+    };
+  });
+}
+
 export async function recordProviderAttempt(
   db: DbClient,
   provider: EligibleProvider,
@@ -310,90 +416,144 @@ export async function recordProviderFailure(
   const nowIso = now.toISOString();
   const safeError = redactString(failure.message).replace(/\s+/g, " ").trim().slice(0, 240);
 
-  const current = await getProviderState(db, provider);
-  const nextFailures = (current?.consecutive_failures ?? 0) + 1;
-
   if (failure.kind === "auth_failure") {
     await db.query(
-      `UPDATE provider_state
+      `INSERT INTO provider_state (
+         provider, status, cooldown_until, consecutive_failures, last_error, updated_at
+       )
+       VALUES ($1, 'auth_failed', NULL, 1, $2, $3)
+       ON CONFLICT (provider) DO UPDATE
        SET status = 'auth_failed',
            cooldown_until = NULL,
-           consecutive_failures = $2,
-           last_error = $3,
-           updated_at = $4
-       WHERE provider = $1`,
-      [provider, nextFailures, safeError, nowIso],
+           consecutive_failures = provider_state.consecutive_failures + 1,
+           last_error = EXCLUDED.last_error,
+           updated_at = EXCLUDED.updated_at`,
+      [provider, safeError, nowIso],
     );
     return { status: "auth_failed", cooldownUntil: null };
   }
 
   if (failure.kind === "billing_ambiguity") {
     await db.query(
-      `UPDATE provider_state
+      `INSERT INTO provider_state (
+         provider, status, cooldown_until, consecutive_failures, last_error, updated_at
+       )
+       VALUES ($1, 'billing_blocked', NULL, 1, $2, $3)
+       ON CONFLICT (provider) DO UPDATE
        SET status = 'billing_blocked',
            cooldown_until = NULL,
-           consecutive_failures = $2,
-           last_error = $3,
-           updated_at = $4
-       WHERE provider = $1`,
-      [provider, nextFailures, safeError, nowIso],
+           consecutive_failures = provider_state.consecutive_failures + 1,
+           last_error = EXCLUDED.last_error,
+           updated_at = EXCLUDED.updated_at`,
+      [provider, safeError, nowIso],
     );
     return { status: "billing_blocked", cooldownUntil: null };
   }
 
   if (failure.kind === "rate_limit") {
-    const rawSeconds =
-      typeof failure.retryAfterSeconds === "number" && Number.isFinite(failure.retryAfterSeconds)
-        ? failure.retryAfterSeconds
-        : Math.min(3600, PROVIDER_LIMITS.MIN_COOLDOWN_SECONDS * 2 ** Math.min(6, nextFailures - 1));
-    const boundedSeconds = Math.min(
-      PROVIDER_LIMITS.MAX_COOLDOWN_SECONDS,
-      Math.max(PROVIDER_LIMITS.MIN_COOLDOWN_SECONDS, Math.ceil(rawSeconds)),
-    );
-    const cooldownUntil = new Date(now.getTime() + boundedSeconds * 1000).toISOString();
+    if (
+      typeof failure.retryAfterSeconds === "number" &&
+      Number.isFinite(failure.retryAfterSeconds)
+    ) {
+      const boundedSeconds = Math.min(
+        PROVIDER_LIMITS.MAX_COOLDOWN_SECONDS,
+        Math.max(PROVIDER_LIMITS.MIN_COOLDOWN_SECONDS, Math.ceil(failure.retryAfterSeconds)),
+      );
+      const cooldownUntil = new Date(now.getTime() + boundedSeconds * 1000).toISOString();
 
-    await db.query(
-      `UPDATE provider_state
+      await db.query(
+        `INSERT INTO provider_state (
+           provider, status, cooldown_until, consecutive_failures, last_error, updated_at
+         )
+         VALUES ($1, 'cooldown', $2, 1, $3, $4)
+         ON CONFLICT (provider) DO UPDATE
+         SET status = 'cooldown',
+             cooldown_until = EXCLUDED.cooldown_until,
+             consecutive_failures = provider_state.consecutive_failures + 1,
+             last_error = EXCLUDED.last_error,
+             updated_at = EXCLUDED.updated_at`,
+        [provider, cooldownUntil, safeError, nowIso],
+      );
+      return { status: "cooldown", cooldownUntil };
+    }
+
+    const initialCooldown = new Date(
+      now.getTime() + PROVIDER_LIMITS.MIN_COOLDOWN_SECONDS * 1000,
+    ).toISOString();
+    const res = await db.query<{ status: ProviderHealthStatus; cooldown_until: unknown }>(
+      `INSERT INTO provider_state (
+         provider, status, cooldown_until, consecutive_failures, last_error, updated_at
+       )
+       VALUES ($1, 'cooldown', $2, 1, $3, $4)
+       ON CONFLICT (provider) DO UPDATE
        SET status = 'cooldown',
-           cooldown_until = $2,
-           consecutive_failures = $3,
-           last_error = $4,
-           updated_at = $5
-       WHERE provider = $1`,
-      [provider, cooldownUntil, nextFailures, safeError, nowIso],
+           cooldown_until = $4::timestamptz + (
+             interval '1 second' * LEAST(
+               $6::integer,
+               GREATEST(
+                 $5::integer,
+                 LEAST(
+                   3600,
+                   $5::integer * POWER(2, LEAST(6, provider_state.consecutive_failures))::integer
+                 )
+               )
+             )
+           ),
+           consecutive_failures = provider_state.consecutive_failures + 1,
+           last_error = EXCLUDED.last_error,
+           updated_at = EXCLUDED.updated_at
+       RETURNING status, cooldown_until`,
+      [
+        provider,
+        initialCooldown,
+        safeError,
+        nowIso,
+        PROVIDER_LIMITS.MIN_COOLDOWN_SECONDS,
+        PROVIDER_LIMITS.MAX_COOLDOWN_SECONDS,
+      ],
     );
-    return { status: "cooldown", cooldownUntil };
+    const row = res.rows[0];
+    return {
+      status: "cooldown",
+      cooldownUntil: toIsoOrNull(row?.cooldown_until) ?? initialCooldown,
+    };
   }
 
-  // Transient failure: enter bounded cooldown after consecutive threshold
-  if (nextFailures >= PROVIDER_LIMITS.MAX_CONSECUTIVE_TRANSIENT_FAILURES) {
-    const backoffSeconds = Math.min(
-      30 * 60,
-      300 * 2 ** Math.min(4, nextFailures - PROVIDER_LIMITS.MAX_CONSECUTIVE_TRANSIENT_FAILURES),
-    );
-    const cooldownUntil = new Date(now.getTime() + backoffSeconds * 1000).toISOString();
-    await db.query(
-      `UPDATE provider_state
-       SET status = 'cooldown',
-           cooldown_until = $2,
-           consecutive_failures = $3,
-           last_error = $4,
-           updated_at = $5
-       WHERE provider = $1`,
-      [provider, cooldownUntil, nextFailures, safeError, nowIso],
-    );
-    return { status: "cooldown", cooldownUntil };
-  }
-
-  await db.query(
-    `UPDATE provider_state
-     SET consecutive_failures = $2,
-         last_error = $3,
-         updated_at = $4
-     WHERE provider = $1`,
-    [provider, nextFailures, safeError, nowIso],
+  // Transient failure: atomically increment consecutive_failures and enter bounded cooldown after threshold
+  const res = await db.query<{ status: ProviderHealthStatus; cooldown_until: unknown }>(
+    `INSERT INTO provider_state (
+       provider, status, cooldown_until, consecutive_failures, last_error, updated_at
+     )
+     VALUES ($1, 'unverified', NULL, 1, $2, $3)
+     ON CONFLICT (provider) DO UPDATE
+     SET status = CASE
+           WHEN provider_state.consecutive_failures + 1 >= $4::integer THEN 'cooldown'
+           ELSE provider_state.status
+         END,
+         cooldown_until = CASE
+           WHEN provider_state.consecutive_failures + 1 >= $4::integer THEN
+             $3::timestamptz + (
+               interval '1 second' * LEAST(
+                 1800,
+                 300 * POWER(
+                   2,
+                   LEAST(4, (provider_state.consecutive_failures + 1) - $4::integer)
+                 )::integer
+               )
+             )
+           ELSE provider_state.cooldown_until
+         END,
+         consecutive_failures = provider_state.consecutive_failures + 1,
+         last_error = EXCLUDED.last_error,
+         updated_at = EXCLUDED.updated_at
+     RETURNING status, cooldown_until`,
+    [provider, safeError, nowIso, PROVIDER_LIMITS.MAX_CONSECUTIVE_TRANSIENT_FAILURES],
   );
-  return { status: current?.status ?? "ready", cooldownUntil: current?.cooldown_until ?? null };
+  const row = res.rows[0];
+  return {
+    status: row?.status ?? "unverified",
+    cooldownUntil: toIsoOrNull(row?.cooldown_until),
+  };
 }
 
 /**

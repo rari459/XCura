@@ -8,6 +8,7 @@ import { getLocalDay } from "@/lib/feed/calendar";
 import type { ReviewVerdict, SourceEvidence } from "@/lib/providers/types";
 import type { ArticlePayload } from "@/lib/schemas/article";
 import { redactSensitiveData } from "@/lib/security/redact";
+import { isSafeExternalUrl } from "@/lib/ui/sanitize";
 import { lockGenerationDay } from "./caps";
 import {
   computeObjectiveFingerprint,
@@ -21,7 +22,12 @@ import { evaluateReviewVerdict } from "./reviewer";
 const sourceEvidenceSchema = z
   .object({
     id: z.string().min(1).max(64),
-    url: z.string().url(),
+    url: z
+      .string()
+      .url()
+      .refine((value) => isSafeExternalUrl(value), {
+        message: "Source URL must use https://",
+      }),
     title: z.string().min(1).max(300),
     section: z.string().min(1).max(300),
     evidence_id: z.string().min(1).max(128),
@@ -144,6 +150,8 @@ export async function importManualArticle(
     timezone: string;
     requestId: string;
     dailyCap?: number;
+    dailyNewBriefsCap?: number;
+    dailyFirstPublicationsCap?: number;
     now?: Date;
   },
 ): Promise<ManualImportResult> {
@@ -233,17 +241,27 @@ export async function importManualArticle(
 
   const articlePayload = input.article as unknown as ArticlePayload;
   const generationDay = getLocalDay(now, options.timezone);
-  const effectiveCap = Math.min(
-    options.dailyCap ?? HARD_LIMITS.MAX_DAILY_FIRST_PUBLICATIONS,
+  const effectiveBriefsCap = Math.min(
+    options.dailyNewBriefsCap ?? options.dailyCap ?? HARD_LIMITS.MAX_DAILY_NEW_BRIEFS,
+    HARD_LIMITS.MAX_DAILY_NEW_BRIEFS,
+  );
+  const effectivePubsCap = Math.min(
+    options.dailyFirstPublicationsCap ??
+      options.dailyCap ??
+      HARD_LIMITS.MAX_DAILY_FIRST_PUBLICATIONS,
     HARD_LIMITS.MAX_DAILY_FIRST_PUBLICATIONS,
   );
+  const effectiveCap = Math.min(effectiveBriefsCap, effectivePubsCap);
   const staleAfter = input.stale_after ? new Date(input.stale_after) : null;
 
   // 3. Transactionally enforce 25/day caps and persist article, revision, sources, and audit log
   const result = await db.transaction(async (tx) => {
     const dayRow = await lockGenerationDay(tx, generationDay, options.timezone);
 
-    if (dayRow.briefs_started >= effectiveCap || dayRow.first_publications >= effectiveCap) {
+    if (
+      dayRow.briefs_started >= effectiveBriefsCap ||
+      dayRow.first_publications >= effectivePubsCap
+    ) {
       await tx.query(
         `INSERT INTO audit_events (action, actor, details, created_at)
          VALUES ('admin.import.rejected', $1, $2::jsonb, $3)`,

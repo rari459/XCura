@@ -9,7 +9,7 @@ import {
 } from "./policy";
 import {
   checkProviderEligibility,
-  recordProviderAttempt,
+  claimProviderAttempt,
   recordProviderFailure,
   recordProviderSuccess,
   type ProviderFailureKind,
@@ -145,40 +145,46 @@ export class RealProviderAdapter implements AuthorProvider, ReviewerProvider {
       );
     }
 
-    const eligibility = await checkProviderEligibility(this.db, this.id, this.operatorConfig, {
+    if (!this.transport || !this.transport.isSimulated) {
+      const precheck = await checkProviderEligibility(this.db, this.id, this.operatorConfig, {
+        generationDay,
+        now,
+      });
+      if (!precheck.eligible) {
+        throw new ProviderUnavailableError(
+          this.id,
+          precheck.reasonCode,
+          `Provider "${this.id}" is unavailable (${precheck.reasonCode}).`,
+        );
+      }
+
+      assertOutboundTransportAllowed(
+        this.id,
+        this.id === "gemini_free_api" ? "http_fetch" : "cli_exec",
+        { isSimulatedTransport: false },
+      );
+
+      if (!this.transport) {
+        throw new ProviderUnavailableError(
+          this.id,
+          "NO_CONFIGURED_TRANSPORT",
+          `Provider "${this.id}" has no execution transport configured; failing closed.`,
+        );
+      }
+    }
+
+    const attemptClaim = await claimProviderAttempt(this.db, this.id, this.operatorConfig, {
       generationDay,
       now,
     });
-    if (!eligibility.eligible) {
+    if (!attemptClaim.claimed) {
       throw new ProviderUnavailableError(
         this.id,
-        eligibility.reasonCode,
-        `Provider "${this.id}" is unavailable (${eligibility.reasonCode}).`,
+        attemptClaim.reasonCode,
+        `Provider "${this.id}" is unavailable (${attemptClaim.reasonCode}).`,
       );
     }
 
-    if (!this.transport) {
-      assertOutboundTransportAllowed(
-        this.id,
-        this.id === "gemini_free_api" ? "http_fetch" : "cli_exec",
-        { isSimulatedTransport: false },
-      );
-      throw new ProviderUnavailableError(
-        this.id,
-        "NO_CONFIGURED_TRANSPORT",
-        `Provider "${this.id}" has no execution transport configured; failing closed.`,
-      );
-    }
-
-    if (!this.transport.isSimulated) {
-      assertOutboundTransportAllowed(
-        this.id,
-        this.id === "gemini_free_api" ? "http_fetch" : "cli_exec",
-        { isSimulatedTransport: false },
-      );
-    }
-
-    await recordProviderAttempt(this.db, this.id, { generationDay, now });
     return now;
   }
 

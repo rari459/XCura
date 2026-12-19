@@ -21,6 +21,8 @@ import { redactString } from "@/lib/security/redact";
 import {
   claimNextRunnableJob,
   computeBoundedBackoffMs,
+  scheduleJobRetryOrFail,
+  StaleFencingTokenError,
   writeJobWithFencing,
 } from "./lease";
 import { runSchedulerCatchUp, type SchedulerCatchUpReport } from "./scheduler";
@@ -231,7 +233,29 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
             }
           }
         } catch (err: unknown) {
-          errors.push(redactString(err instanceof Error ? err.message : "Job execution failed"));
+          const safeError = redactString(
+            err instanceof Error ? err.message : "Job execution failed",
+          );
+          errors.push(safeError);
+          if (claim.fencingToken !== undefined) {
+            try {
+              await scheduleJobRetryOrFail(db, {
+                jobId: job.id,
+                fencingToken: claim.fencingToken,
+                currentAttempts: job.attempts,
+                errorMessage: safeError,
+                now: drainNow,
+              });
+            } catch (retryErr: unknown) {
+              if (!(retryErr instanceof StaleFencingTokenError)) {
+                errors.push(
+                  redactString(
+                    retryErr instanceof Error ? retryErr.message : "Failed to schedule job retry",
+                  ),
+                );
+              }
+            }
+          }
           jobsDeferredOrQuarantined += 1;
         }
       }
@@ -248,8 +272,9 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
       now,
       forceRun: options.forceSchedule ?? mock,
       maxBatchSize: Math.max(1, maxJobs),
-      onWorkerWindowDue: drainJobs,
     });
+
+    await drainJobs();
 
     const plannerWindow = scheduler.windows.find((w) => w.jobName === "planner");
     const plannedBriefs = Number(plannerWindow?.summary.planned_count ?? 0);
