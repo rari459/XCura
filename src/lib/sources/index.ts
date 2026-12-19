@@ -7,6 +7,7 @@ export {
 } from "./catalog";
 
 export {
+  createPinnedDnsLookup,
   defaultDnsLookup,
   isPrivateOrReservedIp,
   safeFetchText,
@@ -17,6 +18,7 @@ export {
   type FetchLike,
   type SafeFetchOptions,
   type SafeFetchResult,
+  type ValidatedSsrfTarget,
 } from "./ssrf";
 
 export {

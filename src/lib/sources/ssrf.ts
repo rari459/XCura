@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import https from "node:https";
 import net from "node:net";
 
 export interface DnsAddressRecord {
@@ -228,6 +229,13 @@ export async function defaultDnsLookup(hostname: string): Promise<DnsAddressReco
   }));
 }
 
+export interface ValidatedSsrfTarget {
+  url: URL;
+  normalizedHostname: string;
+  resolvedIps: string[];
+  resolvedRecords: DnsAddressRecord[];
+}
+
 /**
  * Validates URL syntax, enforces HTTPS-only, rejects embedded credentials,
  * blocks private/reserved hostnames & IP literals, and resolves DNS to verify
@@ -236,7 +244,7 @@ export async function defaultDnsLookup(hostname: string): Promise<DnsAddressReco
 export async function validateUrlForSsrf(
   rawUrl: string,
   dnsLookup: DnsLookupFn = defaultDnsLookup,
-): Promise<{ url: URL; resolvedIps: string[] }> {
+): Promise<ValidatedSsrfTarget> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -268,7 +276,10 @@ export async function validateUrlForSsrf(
     );
   }
 
-  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const hostname = parsed.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
   if (!hostname) {
     throw new SsrfBlockedError("empty_hostname", rawUrl, "URL hostname is empty");
   }
@@ -286,7 +297,8 @@ export async function validateUrlForSsrf(
     );
   }
 
-  if (net.isIP(hostname) !== 0) {
+  const ipFamily = net.isIP(hostname);
+  if (ipFamily !== 0) {
     if (isPrivateOrReservedIp(hostname)) {
       throw new SsrfBlockedError(
         "private_ip_literal",
@@ -294,7 +306,13 @@ export async function validateUrlForSsrf(
         `Private or reserved IP "${hostname}" is blocked by SSRF policy`,
       );
     }
-    return { url: parsed, resolvedIps: [hostname] };
+    const family: 4 | 6 = ipFamily === 6 ? 6 : 4;
+    return {
+      url: parsed,
+      normalizedHostname: hostname,
+      resolvedIps: [hostname],
+      resolvedRecords: [{ address: hostname, family }],
+    };
   }
 
   let records: DnsAddressRecord[];
@@ -328,7 +346,136 @@ export async function validateUrlForSsrf(
     resolvedIps.push(record.address);
   }
 
-  return { url: parsed, resolvedIps };
+  return {
+    url: parsed,
+    normalizedHostname: hostname,
+    resolvedIps,
+    resolvedRecords: records,
+  };
+}
+
+/**
+ * Returns a Node `net.LookupFunction` pinned to already-validated public IP records
+ * so the HTTPS transport never performs a second unvalidated DNS lookup (closes DNS-rebinding TOCTOU).
+ */
+export function createPinnedDnsLookup(
+  records: readonly DnsAddressRecord[],
+): net.LookupFunction {
+  if (records.length === 0) {
+    throw new Error("Pinned DNS lookup requires at least one validated IP record");
+  }
+  return (_hostname, options, callback) => {
+    if (options.all) {
+      callback(
+        null,
+        records.map((r) => ({ address: r.address, family: r.family })),
+      );
+      return;
+    }
+    const requestedFamily = options.family;
+    const matched =
+      requestedFamily === 4 || requestedFamily === 6
+        ? records.find((r) => r.family === requestedFamily) ?? records[0]!
+        : records[0]!;
+    callback(null, matched.address, matched.family);
+  };
+}
+
+function createPinnedHttpsFetch(
+  records: readonly DnsAddressRecord[],
+  servername: string,
+): FetchLike {
+  const pinnedLookup = createPinnedDnsLookup(records);
+  return async (input, init) => {
+    const targetUrl = input instanceof URL ? input : new URL(input);
+    const headersObj: Record<string, string> = {};
+    if (init?.headers) {
+      const hdrs = new Headers(init.headers);
+      hdrs.forEach((value, key) => {
+        headersObj[key] = value;
+      });
+    }
+
+    const hostLabel = net.isIP(servername) === 6 ? `[${servername}]` : servername;
+
+    return new Promise<Response>((resolve, reject) => {
+      const req = https.request(
+        {
+          protocol: targetUrl.protocol,
+          hostname: servername,
+          port: targetUrl.port ? Number(targetUrl.port) : 443,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          method: init?.method ?? "GET",
+          agent: false,
+          headers: {
+            host: targetUrl.port ? `${hostLabel}:${targetUrl.port}` : hostLabel,
+            ...headersObj,
+          },
+          lookup: pinnedLookup,
+          servername: net.isIP(servername) === 0 ? servername : undefined,
+          signal: init?.signal ?? undefined,
+        },
+        (res) => {
+          const status = res.statusCode ?? 502;
+          const responseHeaders = new Headers();
+          for (const [key, value] of Object.entries(res.headers)) {
+            if (value === undefined) continue;
+            if (Array.isArray(value)) {
+              for (const item of value) {
+                responseHeaders.append(key, item);
+              }
+            } else {
+              responseHeaders.set(key, value);
+            }
+          }
+
+          const isNullBodyStatus = status === 204 || status === 205 || status === 304;
+          if (isNullBodyStatus) {
+            res.resume();
+            resolve(new Response(null, { status, headers: responseHeaders }));
+            return;
+          }
+
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              let settled = false;
+              res.on("data", (chunk: Buffer | Uint8Array) => {
+                if (settled) return;
+                controller.enqueue(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+              });
+              res.on("end", () => {
+                if (settled) return;
+                settled = true;
+                controller.close();
+              });
+              res.on("error", (err) => {
+                if (settled) return;
+                settled = true;
+                controller.error(err);
+              });
+              res.on("close", () => {
+                if (!settled && !res.complete) {
+                  settled = true;
+                  controller.error(new Error("HTTPS response stream closed before completion"));
+                }
+              });
+            },
+            cancel() {
+              res.destroy();
+              req.destroy();
+            },
+          });
+
+          resolve(new Response(stream, { status, headers: responseHeaders }));
+        },
+      );
+
+      req.on("error", (err) => {
+        reject(err);
+      });
+      req.end();
+    });
+  };
 }
 
 async function readResponseWithSizeLimit(
@@ -340,6 +487,7 @@ async function readResponseWithSizeLimit(
   if (contentLengthHeader) {
     const declared = Number(contentLengthHeader);
     if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => {});
       throw new SsrfBlockedError(
         "response_too_large",
         targetUrl,
@@ -404,7 +552,6 @@ export async function safeFetchText(
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   const dnsLookup = options.dnsLookup ?? defaultDnsLookup;
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 
   let currentUrl = rawUrl;
   let redirectCount = 0;
@@ -412,6 +559,10 @@ export async function safeFetchText(
   while (true) {
     const validated = await validateUrlForSsrf(currentUrl, dnsLookup);
     options.onBeforeRequest?.(validated.url, redirectCount);
+
+    const fetchImpl =
+      options.fetchImpl ??
+      createPinnedHttpsFetch(validated.resolvedRecords, validated.normalizedHostname);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -449,6 +600,7 @@ export async function safeFetchText(
 
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");
+        await response.body?.cancel().catch(() => {});
         if (!location) {
           throw new SsrfBlockedError(
             "redirect_missing_location",
@@ -477,6 +629,7 @@ export async function safeFetchText(
       }
 
       if (response.status < 200 || response.status >= 300) {
+        await response.body?.cancel().catch(() => {});
         throw new SsrfBlockedError(
           "http_error",
           currentUrl,

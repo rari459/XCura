@@ -183,9 +183,12 @@ export function matchCuratedSource(
   if (parsed.protocol !== "https:") {
     return null;
   }
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
   for (const entry of catalog) {
-    if (host === entry.hostname.toLowerCase() && parsed.pathname.startsWith(entry.pathPrefix)) {
+    if (
+      host === entry.hostname.toLowerCase().replace(/\.+$/, "") &&
+      parsed.pathname.startsWith(entry.pathPrefix)
+    ) {
       return entry;
     }
   }

@@ -171,66 +171,72 @@ export async function expandCurriculum(
     throw new CurriculumValidationError(dupErrors);
   }
 
-  // Load existing graph from DB to validate combined referential integrity and acyclicity
-  const [existingConcepts, existingEdges] = await Promise.all([
-    db.query<{
-      id: string;
-      domain: string;
-      title: string;
-      classification: "fundamental" | "applied";
-      metadata: Record<string, unknown>;
-    }>("SELECT id, domain, title, classification, metadata FROM concepts"),
-    db.query<{ from_id: string; to_id: string }>(
-      "SELECT from_id, to_id FROM concept_edges WHERE kind = 'prerequisite'",
-    ),
-  ]);
+  return db.transaction(async (tx) => {
+    // Serialize concurrent curriculum expansions so read + cycle validation + write are atomic
+    await tx.query("LOCK TABLE concepts IN SHARE ROW EXCLUSIVE MODE");
 
-  const prereqsByToId = new Map<string, string[]>();
-  for (const edge of existingEdges.rows) {
-    const list = prereqsByToId.get(edge.to_id) ?? [];
-    list.push(edge.from_id);
-    prereqsByToId.set(edge.to_id, list);
-  }
+    // Load existing graph inside the transaction to validate combined referential integrity and acyclicity
+    const [existingConcepts, existingEdges] = await Promise.all([
+      tx.query<{
+        id: string;
+        domain: string;
+        title: string;
+        classification: "fundamental" | "applied";
+        metadata: Record<string, unknown>;
+      }>("SELECT id, domain, title, classification, metadata FROM concepts"),
+      tx.query<{ from_id: string; to_id: string }>(
+        "SELECT from_id, to_id FROM concept_edges WHERE kind = 'prerequisite'",
+      ),
+    ]);
 
-  const combinedMap = new Map<string, CurriculumNode>();
-  for (const row of existingConcepts.rows) {
-    const meta = row.metadata ?? {};
-    const objectives = Array.isArray(meta.learning_objectives) && meta.learning_objectives.length > 0
-      ? meta.learning_objectives.map(String)
-      : [`Understand ${row.title}`];
-    const depths = Array.isArray(meta.content_depths) && meta.content_depths.length > 0
-      ? meta.content_depths.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5)
-      : [1, 2];
-    const rel = typeof meta.interview_relevance === "number" ? meta.interview_relevance : 0.5;
-    const status = typeof meta.status === "string" && meta.status.length > 0 ? meta.status : "active";
+    const prereqsByToId = new Map<string, string[]>();
+    for (const edge of existingEdges.rows) {
+      const list = prereqsByToId.get(edge.to_id) ?? [];
+      list.push(edge.from_id);
+      prereqsByToId.set(edge.to_id, list);
+    }
 
-    combinedMap.set(row.id, {
-      id: row.id,
-      domain: row.domain,
-      title: row.title,
-      classification: row.classification,
-      prerequisites: prereqsByToId.get(row.id) ?? [],
-      learning_objectives: objectives,
-      content_depths: depths.length > 0 ? depths : [1, 2],
-      interview_relevance: rel,
-      status,
-    });
-  }
+    const combinedMap = new Map<string, CurriculumNode>();
+    for (const row of existingConcepts.rows) {
+      const meta = row.metadata ?? {};
+      const objectives =
+        Array.isArray(meta.learning_objectives) && meta.learning_objectives.length > 0
+          ? meta.learning_objectives.map(String)
+          : [`Understand ${row.title}`];
+      const depths =
+        Array.isArray(meta.content_depths) && meta.content_depths.length > 0
+          ? meta.content_depths.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5)
+          : [1, 2];
+      const rel = typeof meta.interview_relevance === "number" ? meta.interview_relevance : 0.5;
+      const status =
+        typeof meta.status === "string" && meta.status.length > 0 ? meta.status : "active";
 
-  for (const node of incoming) {
-    combinedMap.set(node.id, node);
-  }
+      combinedMap.set(row.id, {
+        id: row.id,
+        domain: row.domain,
+        title: row.title,
+        classification: row.classification,
+        prerequisites: prereqsByToId.get(row.id) ?? [],
+        learning_objectives: objectives,
+        content_depths: depths.length > 0 ? depths : [1, 2],
+        interview_relevance: rel,
+        status,
+      });
+    }
 
-  const combinedValidation = validateCurriculumGraph([...combinedMap.values()]);
-  if (!combinedValidation.valid) {
-    throw new CurriculumValidationError(combinedValidation.errors);
-  }
+    for (const node of incoming) {
+      combinedMap.set(node.id, node);
+    }
 
-  let imported = 0;
-  let updated = 0;
-  let edgesInserted = 0;
+    const combinedValidation = validateCurriculumGraph([...combinedMap.values()]);
+    if (!combinedValidation.valid) {
+      throw new CurriculumValidationError(combinedValidation.errors);
+    }
 
-  await db.transaction(async (tx) => {
+    let imported = 0;
+    let updated = 0;
+    let edgesInserted = 0;
+
     for (const node of incoming) {
       const metadata = JSON.stringify({
         content_depths: node.content_depths,
@@ -275,13 +281,13 @@ export async function expandCurriculum(
         }
       }
     }
-  });
 
-  const totalRes = await db.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM concepts");
-  return {
-    imported,
-    updated,
-    edgesInserted,
-    totalConcepts: Number(totalRes.rows[0]?.cnt ?? 0),
-  };
+    const totalRes = await tx.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM concepts");
+    return {
+      imported,
+      updated,
+      edgesInserted,
+      totalConcepts: Number(totalRes.rows[0]?.cnt ?? 0),
+    };
+  });
 }

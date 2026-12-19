@@ -38,6 +38,10 @@ export interface RunPipelineJobOptions {
   dailyFirstPublicationsCap?: number;
   now?: Date;
   leaseMs?: number;
+  /** Optional fencing token already acquired via `leaseNextRunnableJob`. */
+  fencingToken?: number;
+  /** Explicitly allow taking over an unexpired lease (e.g. crash recovery). */
+  resume?: boolean;
   crashAfterStage?: CrashAfterStage;
   staleAfterForDiscovery?: Date | null;
   distinctAngleRationale?: string | null;
@@ -117,11 +121,21 @@ export async function leaseNextRunnableJob(
   });
 }
 
+const ACTIVE_LEASE_STATUSES = new Set<JobStatus>([
+  "leased",
+  "researched",
+  "drafted",
+  "validating",
+  "review_pending",
+  "approved",
+]);
+
 async function acquireJobLeaseById(
   db: DbClient,
   jobId: string,
   now: Date,
   leaseMs: number,
+  options: { fencingToken?: number; resume?: boolean } = {},
 ): Promise<PipelineJobRow> {
   const leaseUntil = new Date(now.getTime() + leaseMs);
   return db.transaction(async (tx) => {
@@ -136,6 +150,39 @@ async function acquireJobLeaseById(
 
     if (job.status === "published" || job.status === "rejected") {
       return job;
+    }
+
+    // Caller already leased this job via `leaseNextRunnableJob` — verify token without double-incrementing
+    if (options.fencingToken !== undefined) {
+      if (Number(job.fencing_token) !== options.fencingToken) {
+        throw new Error(
+          `Fencing token mismatch for pre-leased job ${jobId} (expected ${options.fencingToken}, found ${job.fencing_token})`,
+        );
+      }
+      const nextStatus: JobStatus =
+        job.status === "queued" || job.status === "retry_wait" ? "leased" : job.status;
+      const updated = await tx.query<PipelineJobRow>(
+        `UPDATE jobs
+         SET status = $1,
+             lease_until = $2,
+             updated_at = $3
+         WHERE id = $4 AND fencing_token = $5
+         RETURNING *`,
+        [nextStatus, leaseUntil.toISOString(), now.toISOString(), jobId, options.fencingToken],
+      );
+      return updated.rows[0] ?? job;
+    }
+
+    // Guard against hijacking an active unexpired lease unless explicitly resuming
+    if (
+      !options.resume &&
+      ACTIVE_LEASE_STATUSES.has(job.status) &&
+      job.lease_until !== null &&
+      new Date(job.lease_until).getTime() > now.getTime()
+    ) {
+      throw new Error(
+        `Pipeline job ${jobId} already has an active lease until ${new Date(job.lease_until).toISOString()}`,
+      );
     }
 
     const nextToken = Number(job.fencing_token) + 1;
@@ -293,6 +340,7 @@ async function publishApprovedJobTx(
       await tx.query(
         `UPDATE jobs
          SET status = 'retry_wait',
+             lease_until = NULL,
              available_at = $1,
              last_error = $2,
              updated_at = $3
@@ -459,7 +507,10 @@ export async function runPipelineJob(
   const leaseMs = options.leaseMs ?? PIPELINE_LIMITS.DEFAULT_LEASE_MS;
   const generationDay = getLocalDay(now, options.timezone);
 
-  const job = await acquireJobLeaseById(db, jobId, now, leaseMs);
+  const job = await acquireJobLeaseById(db, jobId, now, leaseMs, {
+    fencingToken: options.fencingToken,
+    resume: options.resume,
+  });
   const fencingToken = Number(job.fencing_token);
 
   // Idempotent return if already published (G02 crash-after-publish replay)
@@ -661,13 +712,13 @@ export async function runPipelineJob(
 
       if (!gate.passed) {
         if (attempts < PIPELINE_LIMITS.MAX_AUTHOR_ATTEMPTS) {
-          // Clear draft so next repair attempt generates a fresh draft
+          // Clear draft so next in-process repair attempt generates a fresh draft while retaining the active lease
           delete artifact.draft;
           delete artifact.gate;
           await updateJobWithFencing(db, {
             jobId: job.id,
             fencingToken,
-            status: "retry_wait",
+            status: "leased",
             artifact,
             attempts,
             reviewAttempts,
@@ -838,7 +889,7 @@ export async function runPipelineJob(
           await updateJobWithFencing(db, {
             jobId: job.id,
             fencingToken,
-            status: "retry_wait",
+            status: "leased",
             artifact,
             attempts,
             reviewAttempts,
