@@ -167,8 +167,13 @@ export function XcuraShell({
       });
     }
 
-    // Hydrate from live authenticated PostgreSQL APIs when online
-    if (window.navigator.onLine) {
+    // Prime SW /api/feed cache on mount when online (non-blocking)
+    if (window.navigator.onLine && typeof fetch === "function") {
+      fetch("/api/feed", { method: "GET" }).catch(() => {
+        // Non-fatal; best-effort SW feed cache priming
+      });
+
+      // Hydrate from live authenticated PostgreSQL APIs when online
       void (async () => {
         try {
           const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
@@ -329,18 +334,28 @@ export function XcuraShell({
         return;
       }
 
-      // Online best-effort fire-and-forget; queue if network request fails
-      fetch("/api/events", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(event),
-      }).catch(() => {
+      const enqueueForRetry = () => {
         setOfflineQueue((prev) => {
           const updated = enqueueOfflineEvent(prev, event);
           saveOfflineQueue(updated);
           return updated;
         });
-      });
+      };
+
+      // Online best-effort fire-and-forget; queue on network error or HTTP 5xx
+      fetch("/api/events", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(event),
+      })
+        .then((res) => {
+          if (!res.ok && res.status >= 500) {
+            enqueueForRetry();
+          }
+        })
+        .catch(() => {
+          enqueueForRetry();
+        });
     },
     [isOffline],
   );

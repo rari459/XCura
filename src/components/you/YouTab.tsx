@@ -60,7 +60,16 @@ export function YouTab({
   serverProgress,
 }: YouTabProps) {
   const [draft, setDraft] = useState<UserPreferences>(preferences);
+  const [prevThemeProp, setPrevThemeProp] = useState<ThemePreference>(preferences.theme);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // Sync draft.theme when preferences.theme changes externally (e.g. XcuraShell header toggle)
+  if (preferences.theme !== prevThemeProp) {
+    setPrevThemeProp(preferences.theme);
+    setDraft((prev) =>
+      prev.theme === preferences.theme ? prev : { ...prev, theme: preferences.theme },
+    );
+  }
 
   const validation = useMemo(() => validateUserPreferences(draft), [draft]);
   const preview = useMemo(() => computeAllocationPreview(draft, 100), [draft]);
