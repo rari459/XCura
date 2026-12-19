@@ -1,0 +1,18 @@
+neuros: "0.1"
+name: xcura
+goal: "Deliver bounded daily CS and frontier discovery articles under a $0 paid inference cap."
+inherit:
+  - global
+workflows:
+  daily_content_pipeline:
+    run: "npm run worker:run"
+    version: 1
+    schedule: "30 0 * * *"
+    timezone: "America/Los_Angeles"
+    on_missed: "catch_up_one"
+    level: 1
+approvals: []
+limits:
+  max_parallel_agents: 2
+  max_review_rounds: 2
+  max_tokens_per_run: 100000

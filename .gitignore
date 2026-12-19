@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# Testing
+coverage/
+playwright-report/
+test-results/
+
+# Local environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local DB files
+*.db
+*.sqlite
+.pglite/
+
+# Misc
+.DS_Store
+*.log
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
