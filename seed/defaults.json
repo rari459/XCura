@@ -1,0 +1,34 @@
+{
+  "cs_share": 0.75,
+  "fundamentals_within_cs": 0.6,
+  "reinforcement_share": 0.1,
+  "domain_weights": {
+    "cpu": 7,
+    "memory": 13,
+    "os": 15,
+    "concurrency": 15,
+    "linux": 5,
+    "networking": 5,
+    "storage": 5,
+    "distributed": 13,
+    "system_design": 15,
+    "performance": 3,
+    "reliability": 2,
+    "language_systems": 2
+  },
+  "difficulty": "adaptive",
+  "assessments": true,
+  "recommendation_explanations": true,
+  "daily_feed_max": 100,
+  "daily_new_briefs_max": 25,
+  "daily_first_publications_max": 25,
+  "unseen_reserve_target": 300,
+  "providers": [
+    "codex_cli",
+    "claude_code",
+    "gemini_free_api"
+  ],
+  "paid_inference_budget_usd": 0,
+  "paid_fallback": false,
+  "timezone": "America/Los_Angeles"
+}

@@ -1,0 +1,3621 @@
+[
+  {
+    "id": "cpu.instruction_execution",
+    "domain": "cpu",
+    "title": "Instruction execution",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain instruction execution in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of instruction execution"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.registers",
+    "domain": "cpu",
+    "title": "Registers",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain registers in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of registers"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.instruction_sets",
+    "domain": "cpu",
+    "title": "Instruction sets",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain instruction sets in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of instruction sets"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.pipelines",
+    "domain": "cpu",
+    "title": "Pipelines",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain pipelines in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of pipelines"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.branch_prediction",
+    "domain": "cpu",
+    "title": "Branch prediction",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain branch prediction in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of branch prediction"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.out_of_order_execution",
+    "domain": "cpu",
+    "title": "Out of order execution",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain out of order execution in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of out of order execution"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.superscalar",
+    "domain": "cpu",
+    "title": "Superscalar",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain superscalar in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of superscalar"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.simd",
+    "domain": "cpu",
+    "title": "Simd",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain simd in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of simd"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.interrupts",
+    "domain": "cpu",
+    "title": "Interrupts",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain interrupts in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of interrupts"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.multicore",
+    "domain": "cpu",
+    "title": "Multicore",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain multicore in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of multicore"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.smt",
+    "domain": "cpu",
+    "title": "Smt",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain smt in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of smt"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "cpu.performance_counters",
+    "domain": "cpu",
+    "title": "Performance counters",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain performance counters in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of performance counters"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.address_spaces",
+    "domain": "memory",
+    "title": "Address spaces",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain address spaces in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of address spaces"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.stack_heap",
+    "domain": "memory",
+    "title": "Stack heap",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain stack heap in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of stack heap"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.virtual_memory",
+    "domain": "memory",
+    "title": "Virtual memory",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain virtual memory in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of virtual memory"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.page_tables",
+    "domain": "memory",
+    "title": "Page tables",
+    "classification": "fundamental",
+    "prerequisites": [
+      "memory.virtual_memory"
+    ],
+    "learning_objectives": [
+      "Explain page tables in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of page tables"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.tlb",
+    "domain": "memory",
+    "title": "Tlb",
+    "classification": "fundamental",
+    "prerequisites": [
+      "memory.page_tables"
+    ],
+    "learning_objectives": [
+      "Explain tlb in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of tlb"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.page_faults",
+    "domain": "memory",
+    "title": "Page faults",
+    "classification": "fundamental",
+    "prerequisites": [
+      "memory.virtual_memory",
+      "memory.page_tables"
+    ],
+    "learning_objectives": [
+      "Explain page faults in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of page faults"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.demand_paging",
+    "domain": "memory",
+    "title": "Demand paging",
+    "classification": "fundamental",
+    "prerequisites": [
+      "memory.page_faults"
+    ],
+    "learning_objectives": [
+      "Explain demand paging in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of demand paging"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.swapping",
+    "domain": "memory",
+    "title": "Swapping",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain swapping in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of swapping"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.allocation",
+    "domain": "memory",
+    "title": "Allocation",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain allocation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of allocation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.fragmentation",
+    "domain": "memory",
+    "title": "Fragmentation",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain fragmentation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of fragmentation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.cache_hierarchy",
+    "domain": "memory",
+    "title": "Cache hierarchy",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain cache hierarchy in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of cache hierarchy"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.locality",
+    "domain": "memory",
+    "title": "Locality",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain locality in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of locality"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.cache_coherence",
+    "domain": "memory",
+    "title": "Cache coherence",
+    "classification": "fundamental",
+    "prerequisites": [
+      "memory.cache_hierarchy"
+    ],
+    "learning_objectives": [
+      "Explain cache coherence in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of cache coherence"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.mesi",
+    "domain": "memory",
+    "title": "Mesi",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain mesi in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of mesi"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.false_sharing",
+    "domain": "memory",
+    "title": "False sharing",
+    "classification": "fundamental",
+    "prerequisites": [
+      "memory.cache_coherence",
+      "memory.cache_hierarchy"
+    ],
+    "learning_objectives": [
+      "Explain false sharing in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of false sharing"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.numa",
+    "domain": "memory",
+    "title": "Numa",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain numa in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of numa"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.huge_pages",
+    "domain": "memory",
+    "title": "Huge pages",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain huge pages in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of huge pages"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.mmap",
+    "domain": "memory",
+    "title": "Mmap",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain mmap in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of mmap"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "memory.memory_bandwidth",
+    "domain": "memory",
+    "title": "Memory bandwidth",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain memory bandwidth in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of memory bandwidth"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.processes",
+    "domain": "os",
+    "title": "Processes",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain processes in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of processes"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.threads",
+    "domain": "os",
+    "title": "Threads",
+    "classification": "fundamental",
+    "prerequisites": [
+      "os.processes"
+    ],
+    "learning_objectives": [
+      "Explain threads in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of threads"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.user_kernel_space",
+    "domain": "os",
+    "title": "User kernel space",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain user kernel space in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of user kernel space"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.system_calls",
+    "domain": "os",
+    "title": "System calls",
+    "classification": "fundamental",
+    "prerequisites": [
+      "os.user_kernel_space"
+    ],
+    "learning_objectives": [
+      "Explain system calls in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of system calls"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.context_switch",
+    "domain": "os",
+    "title": "Context switch",
+    "classification": "fundamental",
+    "prerequisites": [
+      "os.threads"
+    ],
+    "learning_objectives": [
+      "Explain context switch in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of context switch"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.scheduling",
+    "domain": "os",
+    "title": "Scheduling",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain scheduling in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of scheduling"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.preemption",
+    "domain": "os",
+    "title": "Preemption",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain preemption in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of preemption"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.signals",
+    "domain": "os",
+    "title": "Signals",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain signals in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of signals"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.file_descriptors",
+    "domain": "os",
+    "title": "File descriptors",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain file descriptors in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of file descriptors"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.vfs",
+    "domain": "os",
+    "title": "Vfs",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain vfs in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of vfs"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.blocking_io",
+    "domain": "os",
+    "title": "Blocking io",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain blocking io in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of blocking io"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.nonblocking_io",
+    "domain": "os",
+    "title": "Nonblocking io",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain nonblocking io in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of nonblocking io"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.interrupt_io",
+    "domain": "os",
+    "title": "Interrupt io",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain interrupt io in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of interrupt io"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "os.resource_accounting",
+    "domain": "os",
+    "title": "Resource accounting",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain resource accounting in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of resource accounting"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.shared_mutable_state",
+    "domain": "concurrency",
+    "title": "Shared mutable state",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain shared mutable state in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of shared mutable state"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.race_conditions",
+    "domain": "concurrency",
+    "title": "Race conditions",
+    "classification": "fundamental",
+    "prerequisites": [
+      "concurrency.shared_mutable_state"
+    ],
+    "learning_objectives": [
+      "Explain race conditions in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of race conditions"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.data_races",
+    "domain": "concurrency",
+    "title": "Data races",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain data races in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of data races"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.critical_sections",
+    "domain": "concurrency",
+    "title": "Critical sections",
+    "classification": "fundamental",
+    "prerequisites": [
+      "concurrency.shared_mutable_state"
+    ],
+    "learning_objectives": [
+      "Explain critical sections in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of critical sections"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.mutexes",
+    "domain": "concurrency",
+    "title": "Mutexes",
+    "classification": "fundamental",
+    "prerequisites": [
+      "concurrency.critical_sections"
+    ],
+    "learning_objectives": [
+      "Explain mutexes in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of mutexes"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.spinlocks",
+    "domain": "concurrency",
+    "title": "Spinlocks",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain spinlocks in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of spinlocks"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.semaphores",
+    "domain": "concurrency",
+    "title": "Semaphores",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain semaphores in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of semaphores"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.condition_variables",
+    "domain": "concurrency",
+    "title": "Condition variables",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain condition variables in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of condition variables"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.atomics",
+    "domain": "concurrency",
+    "title": "Atomics",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain atomics in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of atomics"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.compare_and_swap",
+    "domain": "concurrency",
+    "title": "Compare and swap",
+    "classification": "fundamental",
+    "prerequisites": [
+      "concurrency.atomics"
+    ],
+    "learning_objectives": [
+      "Explain compare and swap in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of compare and swap"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.happens_before",
+    "domain": "concurrency",
+    "title": "Happens before",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain happens before in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of happens before"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.memory_ordering",
+    "domain": "concurrency",
+    "title": "Memory ordering",
+    "classification": "fundamental",
+    "prerequisites": [
+      "concurrency.atomics"
+    ],
+    "learning_objectives": [
+      "Explain memory ordering in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of memory ordering"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.deadlock",
+    "domain": "concurrency",
+    "title": "Deadlock",
+    "classification": "fundamental",
+    "prerequisites": [
+      "concurrency.mutexes"
+    ],
+    "learning_objectives": [
+      "Explain deadlock in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of deadlock"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.livelock",
+    "domain": "concurrency",
+    "title": "Livelock",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain livelock in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of livelock"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.starvation",
+    "domain": "concurrency",
+    "title": "Starvation",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain starvation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of starvation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.lock_free",
+    "domain": "concurrency",
+    "title": "Lock free",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain lock free in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of lock free"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.wait_free",
+    "domain": "concurrency",
+    "title": "Wait free",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain wait free in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of wait free"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.thread_pools",
+    "domain": "concurrency",
+    "title": "Thread pools",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain thread pools in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of thread pools"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.work_stealing",
+    "domain": "concurrency",
+    "title": "Work stealing",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain work stealing in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of work stealing"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "concurrency.event_loops",
+    "domain": "concurrency",
+    "title": "Event loops",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain event loops in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of event loops"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.process_model",
+    "domain": "linux",
+    "title": "Process model",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain process model in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of process model"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.namespaces",
+    "domain": "linux",
+    "title": "Namespaces",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain namespaces in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of namespaces"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.cgroups",
+    "domain": "linux",
+    "title": "Cgroups",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain cgroups in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of cgroups"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.scheduler",
+    "domain": "linux",
+    "title": "Scheduler",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain scheduler in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of scheduler"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.syscall_path",
+    "domain": "linux",
+    "title": "Syscall path",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain syscall path in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of syscall path"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.kernel_threads",
+    "domain": "linux",
+    "title": "Kernel threads",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain kernel threads in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of kernel threads"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.workqueues",
+    "domain": "linux",
+    "title": "Workqueues",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain workqueues in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of workqueues"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.vfs_internals",
+    "domain": "linux",
+    "title": "Vfs internals",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain vfs internals in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of vfs internals"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.network_stack",
+    "domain": "linux",
+    "title": "Network stack",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain network stack in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of network stack"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.epoll",
+    "domain": "linux",
+    "title": "Epoll",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain epoll in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of epoll"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.io_uring",
+    "domain": "linux",
+    "title": "Io uring",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain io uring in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of io uring"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.ebpf",
+    "domain": "linux",
+    "title": "Ebpf",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain ebpf in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of ebpf"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "linux.container_isolation",
+    "domain": "linux",
+    "title": "Container isolation",
+    "classification": "applied",
+    "prerequisites": [
+      "linux.namespaces",
+      "linux.cgroups"
+    ],
+    "learning_objectives": [
+      "Explain container isolation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of container isolation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.layering",
+    "domain": "networking",
+    "title": "Layering",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain layering in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of layering"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.ethernet",
+    "domain": "networking",
+    "title": "Ethernet",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain ethernet in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of ethernet"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.arp",
+    "domain": "networking",
+    "title": "Arp",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain arp in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of arp"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.ip",
+    "domain": "networking",
+    "title": "Ip",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain ip in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of ip"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.tcp_handshake",
+    "domain": "networking",
+    "title": "Tcp handshake",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain tcp handshake in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of tcp handshake"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.tcp_reliability",
+    "domain": "networking",
+    "title": "Tcp reliability",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain tcp reliability in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of tcp reliability"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.congestion_control",
+    "domain": "networking",
+    "title": "Congestion control",
+    "classification": "fundamental",
+    "prerequisites": [
+      "networking.tcp_reliability"
+    ],
+    "learning_objectives": [
+      "Explain congestion control in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of congestion control"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.udp",
+    "domain": "networking",
+    "title": "Udp",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain udp in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of udp"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.quic",
+    "domain": "networking",
+    "title": "Quic",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain quic in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of quic"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.sockets",
+    "domain": "networking",
+    "title": "Sockets",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain sockets in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of sockets"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.dns",
+    "domain": "networking",
+    "title": "Dns",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain dns in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of dns"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.routing",
+    "domain": "networking",
+    "title": "Routing",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain routing in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of routing"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.nat",
+    "domain": "networking",
+    "title": "Nat",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain nat in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of nat"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.conntrack",
+    "domain": "networking",
+    "title": "Conntrack",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain conntrack in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of conntrack"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.tls",
+    "domain": "networking",
+    "title": "Tls",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain tls in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of tls"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.zero_copy",
+    "domain": "networking",
+    "title": "Zero copy",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain zero copy in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of zero copy"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "networking.kernel_bypass",
+    "domain": "networking",
+    "title": "Kernel bypass",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain kernel bypass in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of kernel bypass"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.storage_devices",
+    "domain": "storage",
+    "title": "Storage devices",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain storage devices in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of storage devices"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.access_patterns",
+    "domain": "storage",
+    "title": "Access patterns",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain access patterns in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of access patterns"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.btrees",
+    "domain": "storage",
+    "title": "Btrees",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain btrees in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of btrees"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.lsm_trees",
+    "domain": "storage",
+    "title": "Lsm trees",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain lsm trees in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of lsm trees"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.compaction",
+    "domain": "storage",
+    "title": "Compaction",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain compaction in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of compaction"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.indexes",
+    "domain": "storage",
+    "title": "Indexes",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain indexes in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of indexes"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.query_execution",
+    "domain": "storage",
+    "title": "Query execution",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain query execution in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of query execution"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.wal",
+    "domain": "storage",
+    "title": "Wal",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain wal in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of wal"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.acid",
+    "domain": "storage",
+    "title": "Acid",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain acid in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of acid"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.isolation",
+    "domain": "storage",
+    "title": "Isolation",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain isolation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of isolation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.mvcc",
+    "domain": "storage",
+    "title": "Mvcc",
+    "classification": "fundamental",
+    "prerequisites": [
+      "storage.isolation"
+    ],
+    "learning_objectives": [
+      "Explain mvcc in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of mvcc"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.buffer_pools",
+    "domain": "storage",
+    "title": "Buffer pools",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain buffer pools in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of buffer pools"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.recovery",
+    "domain": "storage",
+    "title": "Recovery",
+    "classification": "applied",
+    "prerequisites": [
+      "storage.wal"
+    ],
+    "learning_objectives": [
+      "Explain recovery in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of recovery"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "storage.replication",
+    "domain": "storage",
+    "title": "Replication",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain replication in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of replication"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.partial_failure",
+    "domain": "distributed",
+    "title": "Partial failure",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain partial failure in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of partial failure"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.logical_clocks",
+    "domain": "distributed",
+    "title": "Logical clocks",
+    "classification": "fundamental",
+    "prerequisites": [
+      "distributed.partial_failure"
+    ],
+    "learning_objectives": [
+      "Explain logical clocks in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of logical clocks"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.causality",
+    "domain": "distributed",
+    "title": "Causality",
+    "classification": "fundamental",
+    "prerequisites": [
+      "distributed.logical_clocks"
+    ],
+    "learning_objectives": [
+      "Explain causality in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of causality"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.consistency_models",
+    "domain": "distributed",
+    "title": "Consistency models",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain consistency models in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of consistency models"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.replication",
+    "domain": "distributed",
+    "title": "Replication",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain replication in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of replication"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.cap",
+    "domain": "distributed",
+    "title": "Cap",
+    "classification": "fundamental",
+    "prerequisites": [
+      "distributed.consistency_models",
+      "distributed.partial_failure"
+    ],
+    "learning_objectives": [
+      "Explain cap in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of cap"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.pacelc",
+    "domain": "distributed",
+    "title": "Pacelc",
+    "classification": "fundamental",
+    "prerequisites": [
+      "distributed.cap"
+    ],
+    "learning_objectives": [
+      "Explain pacelc in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of pacelc"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.consensus",
+    "domain": "distributed",
+    "title": "Consensus",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain consensus in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of consensus"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.raft",
+    "domain": "distributed",
+    "title": "Raft",
+    "classification": "applied",
+    "prerequisites": [
+      "distributed.consensus",
+      "distributed.partial_failure"
+    ],
+    "learning_objectives": [
+      "Explain raft in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of raft"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.quorums",
+    "domain": "distributed",
+    "title": "Quorums",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain quorums in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of quorums"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.leader_election",
+    "domain": "distributed",
+    "title": "Leader election",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain leader election in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of leader election"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.distributed_transactions",
+    "domain": "distributed",
+    "title": "Distributed transactions",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain distributed transactions in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of distributed transactions"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.failure_detectors",
+    "domain": "distributed",
+    "title": "Failure detectors",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain failure detectors in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of failure detectors"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.fencing",
+    "domain": "distributed",
+    "title": "Fencing",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain fencing in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of fencing"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.idempotency",
+    "domain": "distributed",
+    "title": "Idempotency",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain idempotency in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of idempotency"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.delivery_semantics",
+    "domain": "distributed",
+    "title": "Delivery semantics",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain delivery semantics in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of delivery semantics"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.split_brain",
+    "domain": "distributed",
+    "title": "Split brain",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain split brain in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of split brain"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "distributed.crdts",
+    "domain": "distributed",
+    "title": "Crdts",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain crdts in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of crdts"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.requirements",
+    "domain": "system_design",
+    "title": "Requirements",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain requirements in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of requirements"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.capacity_estimation",
+    "domain": "system_design",
+    "title": "Capacity estimation",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain capacity estimation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of capacity estimation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.horizontal_scaling",
+    "domain": "system_design",
+    "title": "Horizontal scaling",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain horizontal scaling in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of horizontal scaling"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.load_balancing",
+    "domain": "system_design",
+    "title": "Load balancing",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain load balancing in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of load balancing"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.caching",
+    "domain": "system_design",
+    "title": "Caching",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain caching in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of caching"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.invalidation",
+    "domain": "system_design",
+    "title": "Invalidation",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain invalidation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of invalidation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.consistent_hashing",
+    "domain": "system_design",
+    "title": "Consistent hashing",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain consistent hashing in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of consistent hashing"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.sharding",
+    "domain": "system_design",
+    "title": "Sharding",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain sharding in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of sharding"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.queues",
+    "domain": "system_design",
+    "title": "Queues",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain queues in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of queues"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.event_streaming",
+    "domain": "system_design",
+    "title": "Event streaming",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain event streaming in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of event streaming"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.api_gateways",
+    "domain": "system_design",
+    "title": "Api gateways",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain api gateways in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of api gateways"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.rate_limiting",
+    "domain": "system_design",
+    "title": "Rate limiting",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain rate limiting in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of rate limiting"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.admission_control",
+    "domain": "system_design",
+    "title": "Admission control",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain admission control in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of admission control"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.distributed_cache",
+    "domain": "system_design",
+    "title": "Distributed cache",
+    "classification": "applied",
+    "prerequisites": [
+      "system_design.caching",
+      "system_design.sharding"
+    ],
+    "learning_objectives": [
+      "Explain distributed cache in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of distributed cache"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.storage_design",
+    "domain": "system_design",
+    "title": "Storage design",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain storage design in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of storage design"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.feed_design",
+    "domain": "system_design",
+    "title": "Feed design",
+    "classification": "applied",
+    "prerequisites": [
+      "system_design.requirements",
+      "system_design.capacity_estimation"
+    ],
+    "learning_objectives": [
+      "Explain feed design in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of feed design"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "system_design.realtime_communication",
+    "domain": "system_design",
+    "title": "Realtime communication",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain realtime communication in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of realtime communication"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.9,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.latency_throughput",
+    "domain": "performance",
+    "title": "Latency throughput",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain latency throughput in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of latency throughput"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.tail_latency",
+    "domain": "performance",
+    "title": "Tail latency",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain tail latency in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of tail latency"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.littles_law",
+    "domain": "performance",
+    "title": "Littles law",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain littles law in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of littles law"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.amdahls_law",
+    "domain": "performance",
+    "title": "Amdahls law",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain amdahls law in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of amdahls law"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.profiling",
+    "domain": "performance",
+    "title": "Profiling",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain profiling in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of profiling"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.flame_graphs",
+    "domain": "performance",
+    "title": "Flame graphs",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain flame graphs in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of flame graphs"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.memory_bottlenecks",
+    "domain": "performance",
+    "title": "Memory bottlenecks",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain memory bottlenecks in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of memory bottlenecks"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.batching",
+    "domain": "performance",
+    "title": "Batching",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain batching in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of batching"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.pipelining",
+    "domain": "performance",
+    "title": "Pipelining",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain pipelining in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of pipelining"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.contention",
+    "domain": "performance",
+    "title": "Contention",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain contention in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of contention"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "performance.benchmarking",
+    "domain": "performance",
+    "title": "Benchmarking",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain benchmarking in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of benchmarking"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.retries",
+    "domain": "reliability",
+    "title": "Retries",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain retries in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of retries"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.timeouts",
+    "domain": "reliability",
+    "title": "Timeouts",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain timeouts in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of timeouts"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.circuit_breakers",
+    "domain": "reliability",
+    "title": "Circuit breakers",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain circuit breakers in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of circuit breakers"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.backpressure",
+    "domain": "reliability",
+    "title": "Backpressure",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain backpressure in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of backpressure"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.load_shedding",
+    "domain": "reliability",
+    "title": "Load shedding",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain load shedding in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of load shedding"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.slos",
+    "domain": "reliability",
+    "title": "Slos",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain slos in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of slos"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.error_budgets",
+    "domain": "reliability",
+    "title": "Error budgets",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain error budgets in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of error budgets"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.observability",
+    "domain": "reliability",
+    "title": "Observability",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain observability in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of observability"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.fault_isolation",
+    "domain": "reliability",
+    "title": "Fault isolation",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain fault isolation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of fault isolation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.disaster_recovery",
+    "domain": "reliability",
+    "title": "Disaster recovery",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain disaster recovery in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of disaster recovery"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.deployments",
+    "domain": "reliability",
+    "title": "Deployments",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain deployments in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of deployments"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "reliability.reconciliation",
+    "domain": "reliability",
+    "title": "Reconciliation",
+    "classification": "applied",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain reconciliation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of reconciliation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.compilation",
+    "domain": "language_systems",
+    "title": "Compilation",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain compilation in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of compilation"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.linking",
+    "domain": "language_systems",
+    "title": "Linking",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain linking in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of linking"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.abi",
+    "domain": "language_systems",
+    "title": "Abi",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain abi in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of abi"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.ownership",
+    "domain": "language_systems",
+    "title": "Ownership",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain ownership in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of ownership"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.raii",
+    "domain": "language_systems",
+    "title": "Raii",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain raii in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of raii"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.undefined_behavior",
+    "domain": "language_systems",
+    "title": "Undefined behavior",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain undefined behavior in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of undefined behavior"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.garbage_collection",
+    "domain": "language_systems",
+    "title": "Garbage collection",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain garbage collection in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of garbage collection"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.reference_counting",
+    "domain": "language_systems",
+    "title": "Reference counting",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain reference counting in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of reference counting"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.memory_models",
+    "domain": "language_systems",
+    "title": "Memory models",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain memory models in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of memory models"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.coroutines",
+    "domain": "language_systems",
+    "title": "Coroutines",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain coroutines in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of coroutines"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  },
+  {
+    "id": "language_systems.compiler_optimizations",
+    "domain": "language_systems",
+    "title": "Compiler optimizations",
+    "classification": "fundamental",
+    "prerequisites": [],
+    "learning_objectives": [
+      "Explain compiler optimizations in plain English and describe a concrete example",
+      "Identify relevant limitations or engineering trade-offs of compiler optimizations"
+    ],
+    "content_depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "interview_relevance": 0.7,
+    "status": "seed_requires_editorial_enrichment"
+  }
+]

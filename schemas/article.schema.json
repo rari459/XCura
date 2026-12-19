@@ -1,0 +1,261 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "enum": [
+        "cs_fundamentals",
+        "cs_applied",
+        "discovery"
+      ]
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "primary_concept": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "related_concepts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "format": {
+      "enum": [
+        "visual_explainer",
+        "engineering_case_study",
+        "code_intuition",
+        "simulation",
+        "interview_question",
+        "comparison",
+        "frontier_discovery",
+        "puzzle"
+      ]
+    },
+    "difficulty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "depth_level": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "estimated_read_seconds": {
+      "type": "integer",
+      "minimum": 15,
+      "maximum": 600
+    },
+    "evergreen": {
+      "type": "boolean"
+    },
+    "learning_objectives": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "slides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "hook",
+              "intuition",
+              "mechanism",
+              "example",
+              "tradeoff",
+              "takeaway",
+              "context",
+              "evidence",
+              "limitations",
+              "assessment",
+              "simulation"
+            ]
+          },
+          "heading": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "visual": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": {
+                "enum": [
+                  "architecture",
+                  "sequence",
+                  "memory_layout",
+                  "cache_line",
+                  "timeline",
+                  "state_machine",
+                  "chart",
+                  "comparison",
+                  "code",
+                  "simulation",
+                  "licensed_image"
+                ]
+              },
+              "parameters": {
+                "type": "object"
+              },
+              "alt": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "template",
+              "parameters",
+              "alt"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "heading",
+          "body",
+          "source_ids"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 8
+    },
+    "takeaway": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "section",
+          "evidence_id"
+        ]
+      },
+      "minItems": 1
+    },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 2,
+          "maxItems": 6
+        },
+        "correct_option": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "question",
+        "options",
+        "correct_option",
+        "explanation"
+      ]
+    },
+    "deep_dive": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_status": {
+      "enum": [
+        "established",
+        "preprint",
+        "peer_reviewed",
+        "replicated",
+        "contested"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "title",
+    "category",
+    "domain",
+    "primary_concept",
+    "related_concepts",
+    "format",
+    "difficulty",
+    "depth_level",
+    "estimated_read_seconds",
+    "evergreen",
+    "learning_objectives",
+    "slides",
+    "takeaway",
+    "sources",
+    "evidence_status"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

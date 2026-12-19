@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "title": "Why can two threads lose an update?",
+  "category": "cs_fundamentals",
+  "domain": "concurrency",
+  "primary_concept": "concurrency.race_conditions",
+  "related_concepts": [
+    "concurrency.mutexes",
+    "concurrency.atomics"
+  ],
+  "format": "visual_explainer",
+  "difficulty": 2,
+  "depth_level": 2,
+  "estimated_read_seconds": 90,
+  "evergreen": true,
+  "learning_objectives": [
+    "Explain a lost update in a simplified interleaving model",
+    "Distinguish a mutex from an atomic increment"
+  ],
+  "slides": [
+    {
+      "type": "hook",
+      "heading": "Two increments, one result",
+      "body": "Imagine two threads each adding one to a shared counter initially at zero. In a simplified read-modify-write model, the result can be one rather than two.",
+      "source_ids": [
+        "s1"
+      ],
+      "visual": {
+        "template": "sequence",
+        "parameters": {
+          "actors": [
+            "Thread A",
+            "Thread B"
+          ],
+          "events": [
+            {
+              "actor": "Thread A",
+              "label": "read 0"
+            },
+            {
+              "actor": "Thread B",
+              "label": "read 0"
+            },
+            {
+              "actor": "Thread A",
+              "label": "write 1"
+            },
+            {
+              "actor": "Thread B",
+              "label": "write 1"
+            }
+          ]
+        },
+        "alt": "Both threads read zero before either writes one."
+      }
+    },
+    {
+      "type": "mechanism",
+      "heading": "Both read before either writes",
+      "body": "A reads zero. B reads zero. Both compute one locally. A writes one, then B writes one. The second write overwrites the first. In C++, an unsynchronized non-atomic data race is undefined behavior, so this is a teaching model, not a promised execution.",
+      "source_ids": [
+        "s1"
+      ]
+    },
+    {
+      "type": "example",
+      "heading": "Protect the update",
+      "body": "A mutex can protect the entire read-modify-write sequence. An atomic fetch-add can instead perform the increment atomically. These are different synchronization strategies.",
+      "source_ids": [
+        "s1"
+      ]
+    },
+    {
+      "type": "tradeoff",
+      "heading": "Correctness is not scalability",
+      "body": "A shared counter can still cause contention even when updates are correct. Per-thread counters can reduce shared writes, but aggregation may not provide an instantaneous global snapshot.",
+      "source_ids": [
+        "s1"
+      ]
+    }
+  ],
+  "takeaway": "Protect the whole logical operation, not just individual reads and writes.",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+      "title": "Operating Systems: Three Easy Pieces",
+      "section": "Concurrency chapters (candidate reference; verify exact supporting passages)",
+      "evidence_id": "fixture-unverified"
+    }
+  ],
+  "evidence_status": "established",
+  "assessment": {
+    "question": "In the simplified model, why is the final value one?",
+    "options": [
+      "Both threads read the same original value",
+      "Each thread has its own counter",
+      "The OS forbids parallelism"
+    ],
+    "correct_option": 0,
+    "explanation": "Both threads computed one from zero, then wrote one."
+  }
+}
