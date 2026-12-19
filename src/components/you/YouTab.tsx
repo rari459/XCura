@@ -25,6 +25,11 @@ interface YouTabProps {
   viewedSlides: Record<string, number>;
   assessments: Record<string, AssessmentRecord>;
   totalCurriculumCount: number;
+  serverProgress?: {
+    totals: Record<MasteryEvidenceLevel, number>;
+    total_concepts: number;
+    due_reviews: number;
+  } | null;
 }
 
 const EVIDENCE_ORDER: readonly MasteryEvidenceLevel[] = [
@@ -52,6 +57,7 @@ export function YouTab({
   viewedSlides,
   assessments,
   totalCurriculumCount,
+  serverProgress,
 }: YouTabProps) {
   const [draft, setDraft] = useState<UserPreferences>(preferences);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -59,8 +65,11 @@ export function YouTab({
   const validation = useMemo(() => validateUserPreferences(draft), [draft]);
   const preview = useMemo(() => computeAllocationPreview(draft, 100), [draft]);
 
-  // Derive deterministic evidence counts from actual local reading & assessment interactions (never fake scores)
+  // Prefer server-persisted PostgreSQL mastery evidence when authenticated; otherwise derive deterministically from local interactions
   const masteryCounts = useMemo(() => {
+    if (serverProgress) {
+      return serverProgress.totals;
+    }
     const counts: Record<MasteryEvidenceLevel, number> = {
       unseen: 0,
       exposed: 0,
@@ -93,7 +102,7 @@ export function YouTab({
 
     counts.unseen = Math.max(0, totalCurriculumCount - touchedConcepts.size);
     return counts;
-  }, [articles, assessments, viewedSlides, totalCurriculumCount, preferences.assessments]);
+  }, [articles, assessments, viewedSlides, totalCurriculumCount, preferences.assessments, serverProgress]);
 
   const updateDomainWeight = (domain: CsDomain, value: number) => {
     setStatusMessage(null);

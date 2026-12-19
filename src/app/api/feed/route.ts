@@ -1,46 +1,52 @@
 import { NextResponse } from "next/server";
 
-import { loadConfig, toPublicConfig } from "@/lib/config";
-import { getActiveM1FeedArticles } from "@/lib/fixtures/m1-articles";
-import type { FeedResponse } from "@/lib/ui/types";
+import { ApiError, createRequestId, handleApiError } from "@/lib/api/errors";
+import { requireAuth } from "@/lib/auth";
+import { loadConfig } from "@/lib/config";
+import { getDbClient } from "@/lib/db";
+import { ensureDbReady } from "@/lib/db/bootstrap";
+import { DEFAULT_FEED_PAGE_LIMIT, getFeedPage, MAX_FEED_PAGE_LIMIT } from "@/lib/feed";
 
-function formatLocalDay(timezone: string): string {
+export async function GET(request: Request) {
+  const requestId = createRequestId(request);
   try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const auth = await requireAuth(request, db);
+
+    const url = new URL(request.url);
+    const cursor = url.searchParams.get("cursor");
+    const limitParam = url.searchParams.get("limit");
+
+    let limit = DEFAULT_FEED_PAGE_LIMIT;
+    if (limitParam !== null && limitParam !== "") {
+      const parsed = Number(limitParam);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_FEED_PAGE_LIMIT) {
+        throw new ApiError(
+          400,
+          "VALIDATION_ERROR",
+          `limit must be an integer between 1 and ${MAX_FEED_PAGE_LIMIT}.`,
+        );
+      }
+      limit = parsed;
+    }
+
+    const config = loadConfig();
+    const response = await getFeedPage(db, auth, {
+      cursor,
+      limit,
+      dailyMax: config.daily_feed_max,
+    });
+
+    return NextResponse.json(response, {
+      status: 200,
+      headers: {
+        "cache-control": "private, no-store",
+        "x-request-id": requestId,
+      },
+    });
+  } catch (err) {
+    return handleApiError(err, requestId);
   }
-}
-
-export async function GET() {
-  const publicConfig = toPublicConfig(loadConfig());
-  const active = getActiveM1FeedArticles();
-  const day = formatLocalDay(publicConfig.timezone);
-
-  const response: FeedResponse = {
-    day,
-    timezone: publicConfig.timezone,
-    items: active.map((article, idx) => ({
-      position: idx + 1,
-      article,
-    })),
-    nextCursor: null,
-    remaining: Math.max(0, publicConfig.daily_feed_max - active.length),
-    shortage:
-      active.length < publicConfig.daily_feed_max
-        ? `Static M1 fixture inventory contains ${active.length} reviewed articles (daily cap ${publicConfig.daily_feed_max}).`
-        : null,
-  };
-
-  return NextResponse.json(response, {
-    status: 200,
-    headers: {
-      "cache-control": "public, max-age=0, must-revalidate",
-    },
-  });
 }

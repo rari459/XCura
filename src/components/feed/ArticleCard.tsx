@@ -387,7 +387,9 @@ export function ArticleCard({
                   ? "Correct — evidence recorded."
                   : "Not quite — scheduled for review."}
               </strong>
-              <p className="drawer-text">{payload.assessment.explanation}</p>
+              <p className="drawer-text">
+                {assessmentRecord.explanation ?? payload.assessment.explanation ?? ""}
+              </p>
             </div>
           )}
         </div>

@@ -19,7 +19,9 @@ import type {
   BookmarkEntry,
   CuratedPath,
   CurriculumNode,
+  FeedResponse,
   FixtureArticleRecord,
+  MasteryEvidenceLevel,
   OfflineQueuedEvent,
   QueuedEventType,
   TabId,
@@ -70,7 +72,17 @@ export function XcuraShell({
 }: XcuraShellProps) {
   const [activeTab, setActiveTab] = useState<TabId>("feed");
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_USER_PREFERENCES);
+  const [prefsVersion, setPrefsVersion] = useState<number>(1);
+  const [feedDay, setFeedDay] = useState<string>(initialDay);
   const [feedArticles, setFeedArticles] = useState<readonly FixtureArticleRecord[]>(initialArticles);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [feedShortage, setFeedShortage] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [serverProgress, setServerProgress] = useState<{
+    totals: Record<MasteryEvidenceLevel, number>;
+    total_concepts: number;
+    due_reviews: number;
+  } | null>(null);
 
   const [bookmarks, setBookmarks] = useState<BookmarkEntry[]>(() =>
     initialSavedIds.map((articleId) => ({
@@ -153,6 +165,89 @@ export function XcuraShell({
       navigator.serviceWorker.register("/sw.js").catch(() => {
         // Non-fatal in headless/restricted environments
       });
+    }
+
+    // Hydrate from live authenticated PostgreSQL APIs when online
+    if (window.navigator.onLine) {
+      void (async () => {
+        try {
+          const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
+          if (!meRes.ok || cancelled) return;
+          const me = (await meRes.json()) as { authenticated?: boolean };
+          if (!me.authenticated || cancelled) return;
+
+          setIsAuthenticated(true);
+
+          const [feedRes, prefsRes, savedRes, progressRes] = await Promise.all([
+            fetch("/api/feed?limit=10", { credentials: "same-origin" }),
+            fetch("/api/preferences", { credentials: "same-origin" }),
+            fetch("/api/saved", { credentials: "same-origin" }),
+            fetch("/api/progress", { credentials: "same-origin" }),
+          ]);
+
+          if (cancelled) return;
+
+          if (feedRes.ok) {
+            const feedData = (await feedRes.json()) as FeedResponse;
+            if (Array.isArray(feedData.items) && feedData.items.length > 0) {
+              const liveArticles = feedData.items.map((item) => item.article);
+              setFeedArticles(liveArticles);
+              setFeedDay(feedData.day);
+              setNextCursor(feedData.nextCursor ?? feedData.next_cursor ?? null);
+              setFeedShortage(feedData.shortage ?? null);
+              try {
+                window.localStorage.setItem(CACHED_FEED_STORAGE_KEY, JSON.stringify(liveArticles));
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+          }
+
+          if (prefsRes.ok) {
+            const prefsData = (await prefsRes.json()) as {
+              version: number;
+              preferences: UserPreferences;
+            };
+            if (prefsData.preferences && validateUserPreferences(prefsData.preferences).valid) {
+              setPreferences(prefsData.preferences);
+              setPrefsVersion(prefsData.version);
+              applyThemeToDocument(prefsData.preferences.theme);
+            }
+          }
+
+          if (savedRes.ok) {
+            const savedData = (await savedRes.json()) as {
+              items?: Array<{
+                articleId: string;
+                savedAt: string;
+                savedRevisionNumber: number;
+              }>;
+            };
+            if (Array.isArray(savedData.items)) {
+              setBookmarks(
+                savedData.items.map((item) => ({
+                  articleId: item.articleId,
+                  savedAt: item.savedAt,
+                  savedRevisionNumber: item.savedRevisionNumber,
+                })),
+              );
+            }
+          }
+
+          if (progressRes.ok) {
+            const progData = (await progressRes.json()) as {
+              totals: Record<MasteryEvidenceLevel, number>;
+              total_concepts: number;
+              due_reviews: number;
+            };
+            if (progData?.totals) {
+              setServerProgress(progData);
+            }
+          }
+        } catch {
+          // Stay cleanly on cached/fixture snapshot
+        }
+      })();
     }
 
     return () => {
@@ -280,6 +375,39 @@ export function XcuraShell({
     } catch {
       // Ignore storage errors
     }
+
+    if (isAuthenticated && !isOffline) {
+      void (async () => {
+        try {
+          const res = await fetch("/api/preferences", {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              version: prefsVersion,
+              ...next,
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { version: number };
+            setPrefsVersion(data.version);
+          } else if (res.status === 409) {
+            const latest = await fetch("/api/preferences", { credentials: "same-origin" });
+            if (latest.ok) {
+              const latestData = (await latest.json()) as {
+                version: number;
+                preferences: UserPreferences;
+              };
+              setPrefsVersion(latestData.version);
+              setPreferences(latestData.preferences);
+              setSyncNotice("Settings were updated on another device; refreshed latest version.");
+            }
+          }
+        } catch {
+          // Keep local preference update
+        }
+      })();
+    }
   };
 
   const handleCycleTheme = () => {
@@ -336,6 +464,12 @@ export function XcuraShell({
       return updated;
     });
     recordInteraction(record, alreadySaved ? "unsave" : "save");
+    if (isAuthenticated && !isOffline) {
+      void fetch(`/api/saved/${encodeURIComponent(record.id)}`, {
+        method: alreadySaved ? "DELETE" : "PUT",
+        credentials: "same-origin",
+      }).catch(() => {});
+    }
   };
 
   const handleRemoveBookmark = (articleId: string) => {
@@ -351,6 +485,12 @@ export function XcuraShell({
     });
     if (record) {
       recordInteraction(record, "unsave");
+    }
+    if (isAuthenticated && !isOffline) {
+      void fetch(`/api/saved/${encodeURIComponent(articleId)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      }).catch(() => {});
     }
   };
 
@@ -374,8 +514,57 @@ export function XcuraShell({
     record: FixtureArticleRecord,
     optionIndex: number,
   ) => {
-    if (!record.payload.assessment) return;
-    const correct = optionIndex === record.payload.assessment.correct_option;
+    const assessment = record.payload.assessment;
+    if (!assessment) return;
+
+    if (isAuthenticated && !isOffline) {
+      void (async () => {
+        try {
+          const res = await fetch(`/api/assessments/${encodeURIComponent(record.id)}/answer`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              choice: optionIndex,
+              question_version: 1,
+              revealed_before_answer: false,
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              correct: boolean;
+              explanation: string;
+              answered_day: string;
+            };
+            setAssessments((prev) => ({
+              ...prev,
+              [record.id]: {
+                articleId: record.id,
+                revisionId: record.revisionId,
+                selectedOption: optionIndex,
+                correct: data.correct,
+                answeredDay: data.answered_day,
+                explanation: data.explanation,
+              },
+            }));
+            const progRes = await fetch("/api/progress", { credentials: "same-origin" });
+            if (progRes.ok) {
+              const progData = (await progRes.json()) as {
+                totals: Record<MasteryEvidenceLevel, number>;
+                total_concepts: number;
+                due_reviews: number;
+              };
+              if (progData?.totals) setServerProgress(progData);
+            }
+          }
+        } catch {
+          // Offline/error fallback
+        }
+      })();
+      return;
+    }
+
+    const correct = optionIndex === assessment.correct_option;
     setAssessments((prev) => ({
       ...prev,
       [record.id]: {
@@ -383,10 +572,41 @@ export function XcuraShell({
         revisionId: record.revisionId,
         selectedOption: optionIndex,
         correct,
-        answeredDay: initialDay,
+        answeredDay: feedDay,
+        explanation: assessment.explanation,
       },
     }));
     recordInteraction(record, "assessment_answer", { selected_option: optionIndex });
+  };
+
+  const handleLoadMoreFeed = () => {
+    if (!isAuthenticated || isOffline || !nextCursor) return;
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/feed?cursor=${encodeURIComponent(nextCursor)}&limit=10`,
+          { credentials: "same-origin" },
+        );
+        if (res.status === 409) {
+          setSyncNotice("A new feed day has started. Refresh the feed when ready.");
+          setNextCursor(null);
+          return;
+        }
+        if (res.ok) {
+          const data = (await res.json()) as FeedResponse;
+          const appended = data.items.map((item) => item.article);
+          setFeedArticles((prev) => {
+            const seen = new Set(prev.map((a) => a.id));
+            const merged = [...prev, ...appended.filter((a) => !seen.has(a.id))];
+            return merged;
+          });
+          setNextCursor(data.nextCursor ?? data.next_cursor ?? null);
+          setFeedShortage(data.shortage ?? null);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    })();
   };
 
   // Active feed excludes withdrawn articles and domains explicitly weighted 0 in preferences
@@ -411,8 +631,8 @@ export function XcuraShell({
         <div className="header-inner">
           <div className="brand-group">
             <h1 className="brand-wordmark">xcura</h1>
-            <span className="header-day-badge" aria-label={`Feed day ${initialDay}`}>
-              {initialDay}
+            <span className="header-day-badge" aria-label={`Feed day ${feedDay}`}>
+              {feedDay}
             </span>
           </div>
 
@@ -453,8 +673,18 @@ export function XcuraShell({
                 Showing <strong>{visibleFeedArticles.length}</strong> of{" "}
                 <strong>{dailyFeedMax}</strong> daily cap
               </span>
-              <span className="feed-mode-tag">Reviewed static fixtures · No AI required</span>
+              <span className="feed-mode-tag">
+                {isAuthenticated
+                  ? "PostgreSQL live feed · No AI required"
+                  : "Reviewed static fixtures · No AI required"}
+              </span>
             </div>
+
+            {feedShortage && (
+              <div className="status-banner" role="status">
+                {feedShortage}
+              </div>
+            )}
 
             {visibleFeedArticles.length === 0 ? (
               <div className="empty-state-box">
@@ -481,6 +711,15 @@ export function XcuraShell({
                     onAnswerAssessment={handleAnswerAssessment}
                   />
                 ))}
+                {isAuthenticated && !isOffline && nextCursor && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleLoadMoreFeed}
+                  >
+                    Load more posts
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -513,6 +752,7 @@ export function XcuraShell({
             viewedSlides={maxViewedSlides}
             assessments={assessments}
             totalCurriculumCount={curriculum.length}
+            serverProgress={serverProgress}
           />
         )}
       </main>

@@ -21,9 +21,23 @@ const EXPECTED_TABLES = [
   "jobs",
   "provider_state",
   "audit_events",
+  "user_credentials",
+  "user_sessions",
+  "invite_codes",
+  "user_interest",
+  "assessment_attempts",
 ] as const;
 
-const EXPECTED_INDEXES = ["articles_eligibility", "jobs_claim", "mastery_due"] as const;
+const EXPECTED_INDEXES = [
+  "articles_eligibility",
+  "jobs_claim",
+  "mastery_due",
+  "feed_slots_user_day",
+  "interactions_user_article",
+  "user_sessions_user_expires",
+  "assessment_attempts_user_day",
+  "revisions_fts_idx",
+] as const;
 
 describe("SQL migrations against PostgreSQL", () => {
   let db: DbClient | undefined;
@@ -39,12 +53,12 @@ describe("SQL migrations against PostgreSQL", () => {
     db = createDbClient({ databaseUrl: "" });
 
     const first = await runMigrations(db);
-    expect(first.applied).toEqual(["0001_init.sql"]);
+    expect(first.applied).toEqual(["0001_init.sql", "0002_m2_auth_and_state.sql"]);
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(db);
     expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(["0001_init.sql"]);
+    expect(second.skipped).toEqual(["0001_init.sql", "0002_m2_auth_and_state.sql"]);
 
     const tablesResult = await db.query<{ table_name: string }>(
       `SELECT table_name

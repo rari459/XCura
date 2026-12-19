@@ -1,6 +1,6 @@
 import { XcuraShell } from "@/components/shell/XcuraShell";
 import { loadConfig, toPublicConfig } from "@/lib/config";
-import { loadSeedCurriculum } from "@/lib/fixtures";
+import { getBundledSeedCurriculum } from "@/lib/db/bootstrap";
 import {
   CURATED_PATHS,
   INITIAL_SAVED_BOOKMARK_IDS,
@@ -22,7 +22,7 @@ function formatLocalDay(timezone: string): string {
 
 export default function HomePage() {
   const publicConfig = toPublicConfig(loadConfig());
-  const curriculum = loadSeedCurriculum();
+  const curriculum = getBundledSeedCurriculum();
   const initialDay = formatLocalDay(publicConfig.timezone);
 
   return (

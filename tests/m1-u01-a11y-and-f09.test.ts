@@ -14,6 +14,9 @@ import { SavedTab } from "@/components/saved/SavedTab";
 import { XcuraShell } from "@/components/shell/XcuraShell";
 import { VisualRenderer } from "@/components/visuals/VisualRenderer";
 import { YouTab } from "@/components/you/YouTab";
+import { createSessionForUser, createUserAccount } from "@/lib/auth";
+import { getDbClient, resetDbClient } from "@/lib/db";
+import { ensureDbReady } from "@/lib/db/bootstrap";
 import { loadSeedCurriculum } from "@/lib/fixtures";
 import {
   CURATED_PATHS,
@@ -138,8 +141,26 @@ describe("U01 — Automated axe-core accessibility & responsive CSS guarantees",
 });
 
 describe("F09 — Standalone API endpoints & Offline PWA assets (no AI provider)", () => {
-  it("GET /api/feed serves reviewed static fixtures without any AI provider", async () => {
-    const res = await getFeed();
+  it("GET /api/feed requires auth and serves validated PostgreSQL library without any AI provider", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const unauth = await getFeed(new Request("http://127.0.0.1:3000/api/feed"));
+    expect(unauth.status).toBe(401);
+
+    const user = await createUserAccount(db, {
+      email: "f09-reader@xcura.local",
+      password: "Password123!",
+      role: "reader",
+    });
+    const session = await createSessionForUser(db, user.id);
+
+    const res = await getFeed(
+      new Request("http://127.0.0.1:3000/api/feed", {
+        headers: { authorization: `Bearer ${session.token}` },
+      }),
+    );
     expect(res.status).toBe(200);
     const json = (await res.json()) as {
       day: string;
@@ -149,13 +170,24 @@ describe("F09 — Standalone API endpoints & Offline PWA assets (no AI provider)
     };
     expect(json.items.length).toBeGreaterThanOrEqual(4);
     expect(json.items.every((item) => !item.article.withdrawn)).toBe(true);
+    await resetDbClient();
   });
 
-  it("POST /api/events handles idempotent event deduplication without allocating offline slots", async () => {
+  it("POST /api/events handles idempotent event deduplication in PostgreSQL without allocating offline slots", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const user = await createUserAccount(db, {
+      email: "f09-events@xcura.local",
+      password: "Password123!",
+      role: "reader",
+    });
+    const session = await createSessionForUser(db, user.id);
+
     const payload = {
-      event_id: "evt-f09-test-1",
+      event_id: "11111111-1111-4111-8111-111111111111",
       article_id: M1_FIXTURE_ARTICLES[0]!.id,
-      revision_id: M1_FIXTURE_ARTICLES[0]!.revisionId,
       type: "like",
       client_at: "2026-12-19T18:00:00Z",
     };
@@ -163,7 +195,10 @@ describe("F09 — Standalone API endpoints & Offline PWA assets (no AI provider)
     const first = await postEvent(
       new Request("http://127.0.0.1:3000/api/events", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${session.token}`,
+        },
         body: JSON.stringify(payload),
       }),
     );
@@ -180,7 +215,10 @@ describe("F09 — Standalone API endpoints & Offline PWA assets (no AI provider)
     const replay = await postEvent(
       new Request("http://127.0.0.1:3000/api/events", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${session.token}`,
+        },
         body: JSON.stringify(payload),
       }),
     );
@@ -197,11 +235,15 @@ describe("F09 — Standalone API endpoints & Offline PWA assets (no AI provider)
     const bad = await postEvent(
       new Request("http://127.0.0.1:3000/api/events", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${session.token}`,
+        },
         body: JSON.stringify({ event_id: "", type: "invalid" }),
       }),
     );
     expect(bad.status).toBe(400);
+    await resetDbClient();
   });
 
   it("ships valid xcura PWA webmanifest and offline service worker", () => {

@@ -23,7 +23,7 @@ export async function runMigrations(
     );
   `);
 
-  const entries = await fs.readdir(migrationsDir);
+  const entries = await fs.readdir(/*turbopackIgnore: true*/ migrationsDir);
   const sqlFiles = entries.filter((name) => name.endsWith(".sql")).sort();
 
   const existingResult = await db.query<{ filename: string }>(
@@ -40,8 +40,8 @@ export async function runMigrations(
       continue;
     }
 
-    const fullPath = path.join(migrationsDir, filename);
-    const sql = await fs.readFile(fullPath, "utf8");
+    const fullPath = path.join(/*turbopackIgnore: true*/ migrationsDir, filename);
+    const sql = await fs.readFile(/*turbopackIgnore: true*/ fullPath, "utf8");
 
     await db.transaction(async (tx) => {
       await tx.exec(sql);

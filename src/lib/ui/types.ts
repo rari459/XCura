@@ -82,6 +82,9 @@ export interface FixtureArticleRecord {
 export interface FeedItem {
   position: number;
   article: FixtureArticleRecord;
+  saved?: boolean;
+  progress?: Record<string, unknown>;
+  reason_codes?: ReasonCode[];
 }
 
 export interface FeedResponse {
@@ -89,6 +92,7 @@ export interface FeedResponse {
   timezone: string;
   items: FeedItem[];
   nextCursor: string | null;
+  next_cursor?: string | null;
   remaining: number;
   shortage: string | null;
   offlineFallback?: boolean;
@@ -145,6 +149,7 @@ export interface AssessmentRecord {
   selectedOption: number;
   correct: boolean;
   answeredDay: string;
+  explanation?: string;
 }
 
 export interface CuratedPath {
