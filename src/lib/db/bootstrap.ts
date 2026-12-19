@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 import curriculumJson from "../../../seed/curriculum.json";
+import { importCurriculum } from "@/lib/curriculum/importer";
 import { M1_FIXTURE_ARTICLES } from "@/lib/fixtures/m1-articles";
 import { curriculumListSchema, type CurriculumNode } from "@/lib/schemas/curriculum";
 import type { DbClient } from "./types";
@@ -22,44 +23,13 @@ export function getBundledSeedCurriculum(): CurriculumNode[] {
 }
 
 /**
- * Seeds concepts & concept_edges from the bundled seed curriculum idempotently.
+ * Seeds concepts & concept_edges from the bundled seed curriculum idempotently,
+ * enforcing schema, cycle detection, and referential integrity checks.
  */
 export async function seedCurriculum(db: DbClient): Promise<number> {
   const nodes = getBundledSeedCurriculum();
-  await db.transaction(async (tx) => {
-    for (const node of nodes) {
-      await tx.query(
-        `INSERT INTO concepts (id, domain, title, classification, metadata)
-         VALUES ($1, $2, $3, $4, $5::jsonb)
-         ON CONFLICT (id) DO NOTHING`,
-        [
-          node.id,
-          node.domain,
-          node.title,
-          node.classification,
-          JSON.stringify({
-            content_depths: node.content_depths,
-            interview_relevance: node.interview_relevance,
-            learning_objectives: node.learning_objectives,
-          }),
-        ],
-      );
-    }
-
-    for (const node of nodes) {
-      for (const prereq of node.prerequisites) {
-        if (prereq !== node.id) {
-          await tx.query(
-            `INSERT INTO concept_edges (from_id, to_id, kind)
-             VALUES ($1, $2, 'prerequisite')
-             ON CONFLICT (from_id, to_id, kind) DO NOTHING`,
-            [prereq, node.id],
-          );
-        }
-      }
-    }
-  });
-  return nodes.length;
+  const result = await importCurriculum(db, nodes, { upsert: false });
+  return result.totalConcepts;
 }
 
 /**
