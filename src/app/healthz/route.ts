@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { checkDbReadiness } from "@/lib/db";
+import { checkDbReadiness } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 

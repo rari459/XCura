@@ -28,15 +28,18 @@ function parseEnvBoolean(raw: string | undefined, key: string): boolean | undefi
   throw new Error(`Invalid boolean value for ${key}`);
 }
 
-export function loadDefaultConfig(defaultsPath: string = defaultDefaultsPath()): XcuraConfig {
-  const raw = fs.readFileSync(defaultsPath, "utf8");
+export function loadDefaultConfig(defaultsPath?: string): XcuraConfig {
+  const raw =
+    defaultsPath !== undefined
+      ? fs.readFileSync(/*turbopackIgnore: true*/ defaultsPath, "utf8")
+      : fs.readFileSync(path.join(process.cwd(), "seed", "defaults.json"), "utf8");
   const parsed: unknown = JSON.parse(raw);
   return xcuraConfigSchema.parse(parsed);
 }
 
 export function loadConfig(
   env: Record<string, string | undefined> = process.env,
-  defaultsPath: string = defaultDefaultsPath(),
+  defaultsPath?: string,
 ): XcuraConfig {
   const base = loadDefaultConfig(defaultsPath);
 
