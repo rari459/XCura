@@ -160,6 +160,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
     let jobsPublished = 0;
     let jobsDeferredOrQuarantined = 0;
     let recoveredExpiredLeases = 0;
+    let pausedMidCycle = false;
 
     const drainJobs = async (): Promise<Record<string, unknown>> => {
       const drainNow = options.now ?? new Date();
@@ -167,6 +168,11 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
       const mockSuite = mock ? createMockProviderSuite() : null;
 
       for (let i = 0; i < maxJobs; i += 1) {
+        const currentPause = await getPipelinePauseState(db);
+        if (currentPause.generation_paused) {
+          pausedMidCycle = true;
+          break;
+        }
         const claim = await claimNextRunnableJob(db, { now: drainNow });
         if (!claim.claimed || !claim.job) {
           break;
@@ -293,6 +299,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
         jobs_published: jobsPublished,
         jobs_deferred_or_quarantined: jobsDeferredOrQuarantined,
         recovered_expired_leases: recoveredExpiredLeases,
+        paused: pausedMidCycle,
       };
     };
 
@@ -310,7 +317,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
     return {
       status: readiness.ready && errors.length === 0 ? "ok" : "degraded",
       mode: mock ? "mock" : "real_fail_closed",
-      paused: false,
+      paused: pausedMidCycle,
       dbReady: readiness.ready,
       dbEngine: readiness.engine,
       curriculumCount,

@@ -7,11 +7,18 @@ import { POST as postAdminImport } from "@/app/api/admin/import/route";
 import { POST as postAdminJobRetry } from "@/app/api/admin/jobs/[id]/retry/route";
 import { GET as getAdminJobs } from "@/app/api/admin/jobs/route";
 import { POST as postAdminPause } from "@/app/api/admin/pause/route";
+import {
+  createManualBrief,
+  getPipelinePauseState,
+  setPipelinePauseState,
+} from "@/lib/admin/service";
+import { ApiError } from "@/lib/api/errors";
 import { createSessionForUser, createUserAccount } from "@/lib/auth";
 import { loadConfig } from "@/lib/config/loader";
 import { HARD_LIMITS } from "@/lib/config/schema";
 import { getDbClient, resetDbClient } from "@/lib/db";
 import { ensureDbReady } from "@/lib/db/bootstrap";
+import type { DbClient } from "@/lib/db/types";
 import { getLocalDay } from "@/lib/feed/calendar";
 import { runWorkerCycle } from "@/worker";
 
@@ -456,5 +463,174 @@ describe("M5 Admin APIs (S01 authz, O01 visibility, audit logging, pause/retry/b
       "admin.article.revalidated",
       "article.withdrawn",
     ]);
+  });
+
+  it("M5a hardening: plan_next cap-race audits admin.brief.rejected and throws 429 RATE_LIMITED instead of returning 201 with created_count 0", async () => {
+    await resetDbClient();
+    const { db, owner } = await setupUsers();
+    const config = loadConfig();
+    const now = new Date();
+    const generationDay = getLocalDay(now, config.timezone);
+
+    // Simulate a concurrent writer exhausting the daily 25/day cap after planEditorialBriefs
+    // inspects remaining capacity but before claimNewBriefJob claims the first brief.
+    let raceInjected = false;
+    const racingDb: DbClient = {
+      engine: db.engine,
+      query: (sql, params) => db.query(sql, params),
+      exec: (sql) => db.exec(sql),
+      close: () => db.close(),
+      transaction: async (fn) => {
+        if (!raceInjected) {
+          raceInjected = true;
+          await db.query(
+            `INSERT INTO generation_days (day, timezone, briefs_started, first_publications, revision_jobs_started)
+             VALUES ($1, $2, $3, 0, 0)
+             ON CONFLICT (day) DO UPDATE
+               SET briefs_started = EXCLUDED.briefs_started`,
+            [generationDay, config.timezone, HARD_LIMITS.MAX_DAILY_NEW_BRIEFS],
+          );
+        }
+        return db.transaction(fn);
+      },
+    };
+
+    let caught: unknown = null;
+    try {
+      await createManualBrief(
+        racingDb,
+        config,
+        { mode: "plan_next", count: 1 },
+        { actorUserId: owner.id, requestId: "req-cap-race", now },
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ApiError);
+    expect((caught as ApiError).status).toBe(429);
+    expect((caught as ApiError).code).toBe("RATE_LIMITED");
+
+    const audits = await db.query<{ action: string; details: Record<string, unknown> }>(
+      `SELECT action, details FROM audit_events WHERE action IN ('admin.brief.created', 'admin.brief.rejected') ORDER BY id ASC`,
+    );
+    expect(audits.rows.map((r) => r.action)).toEqual(["admin.brief.rejected"]);
+    expect(audits.rows[0]?.details.mode).toBe("plan_next");
+    expect(audits.rows[0]?.details.reason).toBe("daily_brief_cap_reached");
+  });
+
+  it("M5a hardening: setPipelinePauseState rolls back pipeline_controls when audit_events write fails", async () => {
+    await resetDbClient();
+    const { db, owner } = await setupUsers();
+
+    const failingAuditDb: DbClient = {
+      engine: db.engine,
+      query: (sql, params) => db.query(sql, params),
+      exec: (sql) => db.exec(sql),
+      close: () => db.close(),
+      transaction: (fn) =>
+        db.transaction((tx) =>
+          fn({
+            exec: (sql) => tx.exec(sql),
+            query: async (sql, params) => {
+              if (sql.includes("INSERT INTO audit_events")) {
+                throw new Error("simulated audit write failure");
+              }
+              return tx.query(sql, params);
+            },
+          }),
+        ),
+    };
+
+    await expect(
+      setPipelinePauseState(
+        failingAuditDb,
+        { paused: true, reason: "Must roll back atomically" },
+        { actorUserId: owner.id, requestId: "req-pause-rollback" },
+      ),
+    ).rejects.toThrow("simulated audit write failure");
+
+    const pauseState = await getPipelinePauseState(db);
+    expect(pauseState.generation_paused).toBe(false);
+    expect(pauseState.reason).toBeNull();
+
+    const audits = await db.query<{ action: string }>(
+      `SELECT action FROM audit_events WHERE action IN ('admin.pipeline.paused', 'admin.pipeline.resumed')`,
+    );
+    expect(audits.rows.length).toBe(0);
+  });
+
+  it("M5a hardening: worker drainJobs re-checks pause state mid-cycle and stops claiming additional jobs", async () => {
+    await resetDbClient();
+    const { db, owner, ownerCookie } = await setupUsers();
+
+    // Queue 2 runnable briefs
+    for (const [domain, objective] of [
+      ["energy_physics", "Explain tokamak plasma confinement scaling laws"],
+      ["materials", "Explain solid-state electrolyte dendrite suppression"],
+    ] as const) {
+      const res = await postAdminBriefs(
+        new Request("http://127.0.0.1/api/admin/briefs", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: ownerCookie,
+          },
+          body: JSON.stringify({
+            mode: "custom",
+            category: "discovery",
+            domain,
+            learning_objectives: [objective],
+          }),
+        }),
+      );
+      expect(res.status).toBe(201);
+    }
+
+    // Intercept pipeline_controls reads:
+    // #1 = cycle start (unpaused)
+    // #2 = drainJobs iteration 0 (unpaused -> claims & processes job 1)
+    // #3 = drainJobs iteration 1 -> toggle durable pause before reading, stopping job 2 from being claimed
+    let pauseReads = 0;
+    const midCyclePauseDb: DbClient = {
+      engine: db.engine,
+      exec: (sql) => db.exec(sql),
+      transaction: (fn) => db.transaction(fn),
+      close: () => db.close(),
+      query: async (sql, params) => {
+        if (sql.includes("FROM pipeline_controls")) {
+          pauseReads += 1;
+          if (pauseReads === 3) {
+            await setPipelinePauseState(
+              db,
+              { paused: true, reason: "Mid-cycle operator pause" },
+              { actorUserId: owner.id, requestId: "req-mid-cycle-pause" },
+            );
+          }
+        }
+        return db.query(sql, params);
+      },
+    };
+
+    const summary = await runWorkerCycle({
+      db: midCyclePauseDb,
+      mock: true,
+      dryRun: false,
+      forceSchedule: false,
+      maxJobs: 2,
+    });
+
+    expect(summary.paused).toBe(true);
+    expect(summary.jobsProcessed).toBe(1);
+    expect(pauseReads).toBe(3);
+
+    const jobStatuses = await db.query<{ status: string }>(
+      `SELECT status FROM jobs ORDER BY created_at ASC`,
+    );
+    expect(jobStatuses.rows.length).toBeGreaterThanOrEqual(2);
+    expect(jobStatuses.rows.filter((r) => r.status !== "queued").length).toBe(1);
+    expect(jobStatuses.rows.filter((r) => r.status === "queued").length).toBe(
+      jobStatuses.rows.length - 1,
+    );
   });
 });

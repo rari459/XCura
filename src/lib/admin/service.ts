@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { HARD_LIMITS, type XcuraConfig } from "@/lib/config/schema";
 import { checkDbReadiness } from "@/lib/db/client";
-import type { DbClient } from "@/lib/db/types";
+import type { DbClient, DbTxClient } from "@/lib/db/types";
 import { getLocalDay } from "@/lib/feed/calendar";
 import { claimNewBriefJob } from "@/lib/pipeline/caps";
 import { runDeterministicGate } from "@/lib/pipeline/gate";
@@ -43,7 +43,7 @@ export interface PipelinePauseState {
 }
 
 export async function writeAdminAuditEvent(
-  db: DbClient,
+  db: DbTxClient,
   action: string,
   actor: string,
   details: Record<string, unknown>,
@@ -98,28 +98,30 @@ export async function setPipelinePauseState(
   const now = options.now ?? new Date();
   const reason = parsed.data.reason?.trim() ? redactString(parsed.data.reason.trim()) : null;
 
-  await db.query(
-    `INSERT INTO pipeline_controls (key, paused, reason, updated_by, updated_at)
-     VALUES ('generation', $1, $2, $3, $4)
-     ON CONFLICT (key) DO UPDATE
-       SET paused = EXCLUDED.paused,
-           reason = EXCLUDED.reason,
-           updated_by = EXCLUDED.updated_by,
-           updated_at = EXCLUDED.updated_at`,
-    [parsed.data.paused, reason, options.actorUserId, now.toISOString()],
-  );
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `INSERT INTO pipeline_controls (key, paused, reason, updated_by, updated_at)
+       VALUES ('generation', $1, $2, $3, $4)
+       ON CONFLICT (key) DO UPDATE
+         SET paused = EXCLUDED.paused,
+             reason = EXCLUDED.reason,
+             updated_by = EXCLUDED.updated_by,
+             updated_at = EXCLUDED.updated_at`,
+      [parsed.data.paused, reason, options.actorUserId, now.toISOString()],
+    );
 
-  await writeAdminAuditEvent(
-    db,
-    parsed.data.paused ? "admin.pipeline.paused" : "admin.pipeline.resumed",
-    options.actorUserId,
-    {
-      request_id: options.requestId,
-      paused: parsed.data.paused,
-      reason,
-    },
-    now,
-  );
+    await writeAdminAuditEvent(
+      tx,
+      parsed.data.paused ? "admin.pipeline.paused" : "admin.pipeline.resumed",
+      options.actorUserId,
+      {
+        request_id: options.requestId,
+        paused: parsed.data.paused,
+        reason,
+      },
+      now,
+    );
+  });
 
   return {
     generation_paused: parsed.data.paused,
@@ -617,6 +619,7 @@ export async function createManualBrief(
 
     const created: Array<{ job_id: string; brief_key: string; domain: string; category: string }> = [];
     let briefsStartedToday = dailyCap - plan.remainingDailyCap;
+    let hitDailyCap = false;
 
     for (const item of plan.planned) {
       const claim = await claimNewBriefJob(db, {
@@ -635,8 +638,29 @@ export async function createManualBrief(
           category: item.brief.category,
         });
       } else if (claim.reason === "daily_brief_cap_reached") {
+        hitDailyCap = true;
         break;
       }
+    }
+
+    if (hitDailyCap && created.length === 0) {
+      await writeAdminAuditEvent(
+        db,
+        "admin.brief.rejected",
+        options.actorUserId,
+        {
+          request_id: options.requestId,
+          mode: "plan_next",
+          reason: "daily_brief_cap_reached",
+          generation_day: generationDay,
+        },
+        now,
+      );
+      throw new ApiError(429, "RATE_LIMITED", "Daily 25/day new brief cap reached.", {
+        generation_day: generationDay,
+        daily_cap: dailyCap,
+        retry_after_seconds: 3600,
+      });
     }
 
     await writeAdminAuditEvent(
