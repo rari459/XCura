@@ -17,6 +17,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:migrate": "tsx src/lib/db/migrate-cli.ts",
+    "db:backup": "tsx src/lib/db/backup-cli.ts",
+    "db:restore": "tsx src/lib/db/restore-cli.ts",
     "worker:run": "tsx src/worker/index.ts"
   },
   "dependencies": {
