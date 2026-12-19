@@ -14,6 +14,7 @@ const SENSITIVE_VALUE_PATTERNS: readonly RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{12,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
   /\bscrypt\$[0-9a-f]+\$[0-9a-f]+\b/gi,
+  /(?:api[_-]?key|x-api-key|access[_-]?token|refresh[_-]?token|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{8,}["']?/gi,
 ];
 
 export const REDACTED_VALUE = "[REDACTED]";

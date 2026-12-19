@@ -4,6 +4,7 @@ import { createRequestId, handleApiError } from "@/lib/api/errors";
 import { requireOwner } from "@/lib/auth";
 import { checkDbReadiness, getDbClient } from "@/lib/db/client";
 import { ensureDbReady } from "@/lib/db/bootstrap";
+import { listProviderStates } from "@/lib/providers/state";
 
 export async function GET(request: Request) {
   const requestId = createRequestId(request);
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
       [owner.userId, JSON.stringify({ request_id: requestId })],
     );
 
+    const providers = await listProviderStates(db);
     const stats = statsRes.rows[0];
     return NextResponse.json(
       {
@@ -41,8 +43,22 @@ export async function GET(request: Request) {
           total_users: Number(stats?.total_users ?? 0),
         },
         ai_providers: {
-          status: "offline_standalone",
+          status: providers.some((p) => p.status === "ready")
+            ? "probed_ready"
+            : "offline_standalone",
           paid_inference_enabled: false,
+          paid_fallback: false,
+          states: providers.map((p) => ({
+            provider: p.provider,
+            status: p.status,
+            cooldown_until: p.cooldown_until,
+            attempts_today: p.attempts_today,
+            attempts_day: p.attempts_day,
+            consecutive_failures: p.consecutive_failures,
+            verified: p.capability_evidence?.verified === true,
+            last_probe_at: p.last_probe_at,
+            last_error: p.last_error,
+          })),
         },
       },
       {

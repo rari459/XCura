@@ -26,6 +26,7 @@ const EXPECTED_TABLES = [
   "invite_codes",
   "user_interest",
   "assessment_attempts",
+  "scheduler_runs",
 ] as const;
 
 const EXPECTED_INDEXES = [
@@ -37,6 +38,7 @@ const EXPECTED_INDEXES = [
   "user_sessions_user_expires",
   "assessment_attempts_user_day",
   "revisions_fts_idx",
+  "scheduler_runs_job_started_idx",
 ] as const;
 
 describe("SQL migrations against PostgreSQL", () => {
@@ -58,6 +60,7 @@ describe("SQL migrations against PostgreSQL", () => {
       "0002_m2_auth_and_state.sql",
       "0003_m2_rls_hardening.sql",
       "0003_m3_pipeline_state.sql",
+      "0004_m4_providers_scheduler.sql",
     ]);
     expect(first.skipped).toEqual([]);
 
@@ -68,6 +71,7 @@ describe("SQL migrations against PostgreSQL", () => {
       "0002_m2_auth_and_state.sql",
       "0003_m2_rls_hardening.sql",
       "0003_m3_pipeline_state.sql",
+      "0004_m4_providers_scheduler.sql",
     ]);
 
     const tablesResult = await db.query<{ table_name: string }>(

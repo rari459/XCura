@@ -5,6 +5,36 @@ export {
   createMockProviderSuite,
 } from "./mock";
 export { assertRealProviderUnavailable, getRealProviderStatus } from "./registry";
+export {
+  PROVIDER_LIMITS,
+  assertOutboundTransportAllowed,
+  createDefaultProviderFleetConfig,
+  isTestEnvironment,
+  runProviderCapabilityProbe,
+} from "./policy";
+export {
+  checkProviderEligibility,
+  getProviderState,
+  listProviderStates,
+  recordProviderAttempt,
+  recordProviderFailure,
+  recordProviderSuccess,
+  releaseExpiredCooldowns,
+} from "./state";
+export {
+  ProviderTransportError,
+  RealProviderAdapter,
+  createClaudeCodeAdapter,
+  createCodexCliAdapter,
+  createGeminiFreeApiAdapter,
+} from "./adapters";
+export {
+  AUTHOR_ROUTING_PREFERENCES,
+  RESEARCH_PLANNING_PREFERENCES,
+  selectAuthorProvider,
+  selectIndependentReviewerProvider,
+  selectResearchPlannerProvider,
+} from "./router";
 export { ProviderUnavailableError } from "./types";
 export type {
   AuthorProvider,
@@ -18,3 +48,24 @@ export type {
   SourceEvidence,
 } from "./types";
 export type { RealProviderVerificationRecord } from "./registry";
+export type {
+  GeminiBillingStatus,
+  ProviderCapabilityEvidence,
+  ProviderFleetConfig,
+  ProviderOperatorConfig,
+  ProviderProbeOutcome,
+  ProviderProbeResponse,
+  ProviderProbeTransport,
+} from "./policy";
+export type {
+  ProviderEligibilityResult,
+  ProviderFailureInput,
+  ProviderFailureKind,
+  ProviderHealthStatus,
+  ProviderStateRecord,
+} from "./state";
+export type {
+  ProviderExecutionTransport,
+  RealProviderAdapterOptions,
+} from "./adapters";
+export type { ProviderRoutingDecision } from "./router";

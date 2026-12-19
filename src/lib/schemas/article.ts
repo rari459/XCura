@@ -110,16 +110,19 @@ export function defaultArticleSchemaPath(): string {
   return path.join(process.cwd(), "schemas", "article.schema.json");
 }
 
-function getArticleValidator(schemaPath: string = defaultArticleSchemaPath()): ValidateFunction<ArticlePayload> {
-  if (cachedValidator && schemaPath === defaultArticleSchemaPath()) {
+function getArticleValidator(schemaPath?: string): ValidateFunction<ArticlePayload> {
+  const isDefault = !schemaPath || schemaPath === defaultArticleSchemaPath();
+  if (cachedValidator && isDefault) {
     return cachedValidator;
   }
-  const rawSchema = fs.readFileSync(schemaPath, "utf8");
+  const rawSchema = isDefault
+    ? fs.readFileSync(path.join(process.cwd(), "schemas", "article.schema.json"), "utf8")
+    : fs.readFileSync(/*turbopackIgnore: true*/ schemaPath, "utf8");
   const schema = JSON.parse(rawSchema) as Record<string, unknown>;
   const ajv = new Ajv2020({ allErrors: true, strict: false });
   addFormats(ajv);
   const validate = ajv.compile<ArticlePayload>(schema);
-  if (schemaPath === defaultArticleSchemaPath()) {
+  if (isDefault) {
     cachedValidator = validate;
   }
   return validate;
@@ -127,7 +130,7 @@ function getArticleValidator(schemaPath: string = defaultArticleSchemaPath()): V
 
 export function validateArticlePayload(
   input: unknown,
-  schemaPath: string = defaultArticleSchemaPath(),
+  schemaPath?: string,
 ): ArticleValidationResult {
   const validate = getArticleValidator(schemaPath);
   const valid = validate(input);

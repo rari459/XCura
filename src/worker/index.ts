@@ -1,61 +1,304 @@
-import { loadConfig } from "@/lib/config";
-import { checkDbReadiness, createDbClient } from "@/lib/db";
-import { loadSeedCurriculum } from "@/lib/fixtures";
-import { createMockProviderSuite } from "@/lib/providers";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { loadConfig, type XcuraConfig } from "@/lib/config";
+import { ensureDbReady } from "@/lib/db/bootstrap";
+import { checkDbReadiness, createDbClient } from "@/lib/db/client";
+import type { DbClient } from "@/lib/db/types";
+import { planEditorialBriefs } from "@/lib/pipeline/planner";
+import { runPipelineJob } from "@/lib/pipeline/runner";
+import {
+  createDefaultProviderFleetConfig,
+  createMockProviderSuite,
+  listProviderStates,
+  RealProviderAdapter,
+  selectAuthorProvider,
+  selectIndependentReviewerProvider,
+  type ProviderExecutionTransport,
+  type ProviderFleetConfig,
+} from "@/lib/providers";
+import { redactString } from "@/lib/security/redact";
+import {
+  claimNextRunnableJob,
+  computeBoundedBackoffMs,
+  writeJobWithFencing,
+} from "./lease";
+import { runSchedulerCatchUp, type SchedulerCatchUpReport } from "./scheduler";
+
+export interface WorkerCliOptions {
+  mock?: boolean;
+  dryRun?: boolean;
+  forceSchedule?: boolean;
+  maxJobs?: number;
+  now?: Date;
+  db?: DbClient;
+  config?: XcuraConfig;
+  fleetConfig?: ProviderFleetConfig;
+  providerTransport?: ProviderExecutionTransport;
+}
 
 export interface WorkerRunSummary {
-  status: "ok";
-  mode: "dry_run_mock";
+  status: "ok" | "degraded";
+  mode: "mock" | "dry_run_mock" | "dry_run" | "real_fail_closed";
   dbReady: boolean;
   dbEngine: string;
   curriculumCount: number;
   plannedBriefs: number;
+  jobsProcessed: number;
+  jobsPublished: number;
+  jobsDeferredOrQuarantined: number;
+  recoveredExpiredLeases: number;
+  providersReady: number;
   paidInferenceBudgetUsd: 0;
   paidFallback: false;
+  scheduler?: SchedulerCatchUpReport;
+  errors: string[];
 }
 
-export async function runWorkerCycle(): Promise<WorkerRunSummary> {
-  const config = loadConfig();
-  const db = createDbClient();
-  try {
-    const readiness = await checkDbReadiness(db);
-    const curriculum = loadSeedCurriculum();
-    const { planner } = createMockProviderSuite();
+export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
+  let mock = false;
+  let dryRun = false;
+  let forceSchedule = false;
+  let maxJobs = 3;
 
-    const planned = await planner.planBriefs({
-      available_brief_slots: Math.min(config.daily_new_briefs_max, 1),
-      unseen_reserve_count: 0,
-      unseen_reserve_target: config.unseen_reserve_target,
-      candidate_concepts: curriculum.slice(0, 1).map((c) => ({
-        id: c.id,
-        domain: c.domain,
-        title: c.title,
-        classification: c.classification,
-      })),
+  for (const arg of argv) {
+    if (arg === "--mock") {
+      mock = true;
+    } else if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg === "--force-schedule") {
+      forceSchedule = true;
+    } else if (arg.startsWith("--max-jobs=")) {
+      const parsed = Number(arg.slice("--max-jobs=".length));
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 25) {
+        maxJobs = parsed;
+      }
+    }
+  }
+
+  return { mock, dryRun, forceSchedule, maxJobs };
+}
+
+/**
+ * Runs a single standalone worker cycle (compatible with `npm run worker:run` and
+ * `neuros.yaml`'s `daily_content_pipeline` workflow with the NeurOs service off).
+ *
+ * - `--dry-run`: checks DB readiness and previews editorial plan without mutating articles/caps.
+ * - `--mock`: runs full catch-up + job processing deterministically using mock providers.
+ * - default (no `--mock`): strictly fail-closed real providers (`$0` paid inference, `paid_fallback: false`).
+ */
+export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<WorkerRunSummary> {
+  const config = options.config ?? loadConfig();
+  const now = options.now ?? new Date();
+  const ownsDb = !options.db;
+  const db = options.db ?? createDbClient();
+  const maxJobs = options.maxJobs ?? 3;
+  const mock = options.mock ?? false;
+  const dryRun = options.dryRun ?? false;
+  const errors: string[] = [];
+
+  try {
+    await ensureDbReady(db, { seedIfEmpty: true });
+    const readiness = await checkDbReadiness(db);
+    const conceptCountRes = await db.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM concepts");
+    const curriculumCount = Number(conceptCountRes.rows[0]?.cnt ?? 0);
+    const providerStates = await listProviderStates(db);
+    const providersReady = providerStates.filter((p) => p.status === "ready").length;
+
+    if (dryRun) {
+      const previewPlan = await planEditorialBriefs(db, config, {
+        now,
+        maxBatchSize: Math.max(1, maxJobs),
+      });
+      return {
+        status: readiness.ready ? "ok" : "degraded",
+        mode: mock ? "dry_run_mock" : "dry_run",
+        dbReady: readiness.ready,
+        dbEngine: readiness.engine,
+        curriculumCount,
+        plannedBriefs: previewPlan.planned.length,
+        jobsProcessed: 0,
+        jobsPublished: 0,
+        jobsDeferredOrQuarantined: 0,
+        recoveredExpiredLeases: 0,
+        providersReady,
+        paidInferenceBudgetUsd: config.paid_inference_budget_usd,
+        paidFallback: config.paid_fallback,
+        errors,
+      };
+    }
+
+    let jobsProcessed = 0;
+    let jobsPublished = 0;
+    let jobsDeferredOrQuarantined = 0;
+    let recoveredExpiredLeases = 0;
+
+    const drainJobs = async (): Promise<Record<string, unknown>> => {
+      const drainNow = options.now ?? new Date();
+      const fleetConfig = options.fleetConfig ?? createDefaultProviderFleetConfig();
+      const mockSuite = mock ? createMockProviderSuite() : null;
+
+      for (let i = 0; i < maxJobs; i += 1) {
+        const claim = await claimNextRunnableJob(db, { now: drainNow });
+        if (!claim.claimed || !claim.job) {
+          break;
+        }
+        if (claim.recoveredExpiredLease) {
+          recoveredExpiredLeases += 1;
+        }
+
+        const job = claim.job;
+        try {
+          if (mockSuite) {
+            const outcome = await runPipelineJob(db, job.id, {
+              author: mockSuite.author,
+              reviewer: mockSuite.reviewer,
+              timezone: config.timezone,
+              dailyFirstPublicationsCap: config.daily_first_publications_max,
+              now: drainNow,
+            });
+            jobsProcessed += 1;
+            if (outcome.status === "published") {
+              jobsPublished += 1;
+            } else if (outcome.status === "quarantined" || outcome.status === "retry_wait") {
+              jobsDeferredOrQuarantined += 1;
+            }
+          } else {
+            const authorChoice = await selectAuthorProvider(db, job.brief.category, fleetConfig, {
+              timezone: config.timezone,
+              now: drainNow,
+              allowedProviders: config.providers,
+            });
+            if (!authorChoice.selected) {
+              const deferUntil = new Date(drainNow.getTime() + computeBoundedBackoffMs(0));
+              await writeJobWithFencing(db, {
+                jobId: job.id,
+                fencingToken: claim.fencingToken!,
+                status: "retry_wait",
+                lastError: "No eligible verified provider available (fail-closed)",
+                availableAt: deferUntil,
+                clearLease: true,
+                now: drainNow,
+              });
+              jobsDeferredOrQuarantined += 1;
+              continue;
+            }
+
+            const reviewerChoice = await selectIndependentReviewerProvider(
+              db,
+              authorChoice.selected,
+              job.brief.category,
+              fleetConfig,
+              {
+                timezone: config.timezone,
+                now: drainNow,
+                allowedProviders: config.providers,
+              },
+            );
+
+            const authorAdapter = new RealProviderAdapter({
+              db,
+              provider: authorChoice.selected,
+              operatorConfig: fleetConfig[authorChoice.selected],
+              timezone: config.timezone,
+              transport: options.providerTransport,
+              now: () => drainNow,
+            });
+
+            const reviewerAdapter = reviewerChoice.selected
+              ? new RealProviderAdapter({
+                  db,
+                  provider: reviewerChoice.selected,
+                  operatorConfig: fleetConfig[reviewerChoice.selected],
+                  timezone: config.timezone,
+                  transport: options.providerTransport,
+                  now: () => drainNow,
+                })
+              : null;
+
+            const outcome = await runPipelineJob(db, job.id, {
+              author: authorAdapter,
+              reviewer: reviewerAdapter,
+              timezone: config.timezone,
+              dailyFirstPublicationsCap: config.daily_first_publications_max,
+              now: drainNow,
+            });
+            jobsProcessed += 1;
+            if (outcome.status === "published") {
+              jobsPublished += 1;
+            } else if (outcome.status === "quarantined" || outcome.status === "retry_wait") {
+              jobsDeferredOrQuarantined += 1;
+            }
+          }
+        } catch (err: unknown) {
+          errors.push(redactString(err instanceof Error ? err.message : "Job execution failed"));
+          jobsDeferredOrQuarantined += 1;
+        }
+      }
+
+      return {
+        jobs_processed: jobsProcessed,
+        jobs_published: jobsPublished,
+        jobs_deferred_or_quarantined: jobsDeferredOrQuarantined,
+        recovered_expired_leases: recoveredExpiredLeases,
+      };
+    };
+
+    const scheduler = await runSchedulerCatchUp(db, config, {
+      now,
+      forceRun: options.forceSchedule ?? mock,
+      maxBatchSize: Math.max(1, maxJobs),
+      onWorkerWindowDue: drainJobs,
     });
 
+    const plannerWindow = scheduler.windows.find((w) => w.jobName === "planner");
+    const plannedBriefs = Number(plannerWindow?.summary.planned_count ?? 0);
+
     return {
-      status: "ok",
-      mode: "dry_run_mock",
+      status: readiness.ready && errors.length === 0 ? "ok" : "degraded",
+      mode: mock ? "mock" : "real_fail_closed",
       dbReady: readiness.ready,
       dbEngine: readiness.engine,
-      curriculumCount: curriculum.length,
-      plannedBriefs: planned.length,
+      curriculumCount,
+      plannedBriefs,
+      jobsProcessed,
+      jobsPublished,
+      jobsDeferredOrQuarantined,
+      recoveredExpiredLeases,
+      providersReady,
       paidInferenceBudgetUsd: config.paid_inference_budget_usd,
       paidFallback: config.paid_fallback,
+      scheduler,
+      errors,
     };
   } finally {
-    await db.close();
+    if (ownsDb) {
+      await db.close();
+    }
   }
 }
 
-if (require.main === module) {
-  runWorkerCycle()
+function isDirectExecution(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return path.resolve(entry) === path.resolve(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectExecution()) {
+  const cliOptions = parseWorkerCliArgs(process.argv.slice(2));
+  runWorkerCycle(cliOptions)
     .then((summary) => {
       process.stdout.write(JSON.stringify(summary) + "\n");
+      if (summary.status !== "ok") {
+        process.exitCode = 1;
+      }
     })
     .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : "Worker run failed";
+      const message = redactString(err instanceof Error ? err.message : "Worker run failed");
       process.stderr.write(`Worker error: ${message}\n`);
       process.exitCode = 1;
     });
