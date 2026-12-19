@@ -130,6 +130,8 @@ export async function createUserAccount(
       [userId, email, passwordHash, input.inviteCode ? sha256Hex(input.inviteCode.trim()) : null],
     );
 
+    await setTransactionUserContext(tx, userId);
+
     await tx.query(
       `INSERT INTO preferences (user_id, version, config)
        VALUES ($1, 1, $2::jsonb)`,

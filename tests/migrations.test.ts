@@ -56,6 +56,7 @@ describe("SQL migrations against PostgreSQL", () => {
     expect(first.applied).toEqual([
       "0001_init.sql",
       "0002_m2_auth_and_state.sql",
+      "0003_m2_rls_hardening.sql",
       "0003_m3_pipeline_state.sql",
     ]);
     expect(first.skipped).toEqual([]);
@@ -65,6 +66,7 @@ describe("SQL migrations against PostgreSQL", () => {
     expect(second.skipped).toEqual([
       "0001_init.sql",
       "0002_m2_auth_and_state.sql",
+      "0003_m2_rls_hardening.sql",
       "0003_m3_pipeline_state.sql",
     ]);
 

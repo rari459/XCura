@@ -9,9 +9,19 @@ export interface FeedCursorPayload {
 }
 
 const FALLBACK_SECRET = "xcura-local-dev-cursor-secret-v1";
+export const MIN_PRODUCTION_CURSOR_SECRET_LENGTH = 32;
 
 function getCursorSecret(): string {
-  return process.env.XCURA_CURSOR_SECRET?.trim() || FALLBACK_SECRET;
+  const configured = process.env.XCURA_CURSOR_SECRET?.trim();
+  if (configured && configured.length >= MIN_PRODUCTION_CURSOR_SECRET_LENGTH) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      `XCURA_CURSOR_SECRET must be set to at least ${MIN_PRODUCTION_CURSOR_SECRET_LENGTH} characters in production.`,
+    );
+  }
+  return configured || FALLBACK_SECRET;
 }
 
 function signPayload(encodedPayload: string): string {

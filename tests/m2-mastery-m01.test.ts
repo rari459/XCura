@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { GET as getArticle } from "@/app/api/articles/[id]/route";
 import { GET as getFeed } from "@/app/api/feed/route";
+import { PATCH as patchPreferences } from "@/app/api/preferences/route";
 import { GET as getProgress } from "@/app/api/progress/route";
 import { createSessionForUser, createUserAccount, type AuthSession } from "@/lib/auth";
 import { getDbClient, resetDbClient, type DbClient } from "@/lib/db";
@@ -285,5 +286,71 @@ describe("M2 Mastery, Events & Assessment Engine (M01)", () => {
     expect(apiProgRes.status).toBe(200);
     const apiProgJson = await apiProgRes.json();
     expect(apiProgJson.total_concepts).toBeGreaterThan(0);
+  });
+
+  it("M01/anti-tz-hop: mid-day timezone PATCH cannot unlock a second credited assessment attempt on the same active feed day", async () => {
+    const { db, auth, token } = await setupUserWithFixtures();
+    const target = M1_FIXTURE_ARTICLES.find(
+      (a) => !a.withdrawn && a.payload.primary_concept && a.payload.assessment,
+    )!;
+    const correctChoice = target.payload.assessment!.correct_option;
+
+    // 2026-12-19T18:00:00Z is 2026-12-19 in America/Los_Angeles (UTC-8),
+    // but already 2026-12-20 in Pacific/Kiritimati (UTC+14).
+    const sameDayT1 = new Date("2026-12-19T18:00:00Z");
+    const sameDayT2 = new Date("2026-12-19T18:05:00Z");
+    const afterRollover = new Date("2026-12-20T18:00:00Z");
+
+    // 1. First attempt on 2026-12-19 (with reveal, so mastery stays at 0)
+    const firstAttempt = await submitAssessmentAnswer(
+      db,
+      auth,
+      target.id,
+      { choice: correctChoice, question_version: 1, revealed_before_answer: true, rubric_passed: false },
+      sameDayT1,
+    );
+    expect(firstAttempt.answered_day).toBe("2026-12-19");
+    expect(firstAttempt.credited).toBe(true);
+    expect(firstAttempt.deduplicated).toBe(false);
+    expect(firstAttempt.updated_evidence.evidence_level).toBe(0);
+
+    // 2. User PATCHes timezone mid-day to Pacific/Kiritimati (where local calendar day is 2026-12-20)
+    const patchRes = await patchPreferences(
+      new Request("http://127.0.0.1/api/preferences", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ version: 1, timezone: "Pacific/Kiritimati" }),
+      }),
+    );
+    expect(patchRes.status).toBe(200);
+
+    // 3. Re-submitting before America/Los_Angeles rollover MUST deduplicate onto 2026-12-19
+    const tzHopAttempt = await submitAssessmentAnswer(
+      db,
+      auth,
+      target.id,
+      { choice: correctChoice, question_version: 1, revealed_before_answer: false, rubric_passed: false },
+      sameDayT2,
+    );
+    expect(tzHopAttempt.answered_day).toBe("2026-12-19");
+    expect(tzHopAttempt.credited).toBe(false);
+    expect(tzHopAttempt.deduplicated).toBe(true);
+    expect(tzHopAttempt.updated_evidence.evidence_level).toBe(0);
+
+    // 4. After rollover of the locked America/Los_Angeles day, the new timezone applies and credits
+    const nextDayAttempt = await submitAssessmentAnswer(
+      db,
+      auth,
+      target.id,
+      { choice: correctChoice, question_version: 1, revealed_before_answer: false, rubric_passed: false },
+      afterRollover,
+    );
+    expect(nextDayAttempt.answered_day).toBe("2026-12-21");
+    expect(nextDayAttempt.credited).toBe(true);
+    expect(nextDayAttempt.deduplicated).toBe(false);
+    expect(nextDayAttempt.updated_evidence.evidence_level).toBe(3);
   });
 });

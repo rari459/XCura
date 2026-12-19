@@ -57,12 +57,26 @@ export function jsonErrorResponse(
     ...(details !== undefined ? { details: redactSensitiveData(details) } : {}),
   };
 
+  const headers: Record<string, string> = {
+    "x-request-id": requestId,
+    "cache-control": "no-store",
+  };
+  if (
+    status === 429 &&
+    details &&
+    typeof details === "object" &&
+    "retry_after_seconds" in details &&
+    typeof (details as { retry_after_seconds?: unknown }).retry_after_seconds === "number" &&
+    Number.isFinite((details as { retry_after_seconds: number }).retry_after_seconds)
+  ) {
+    headers["retry-after"] = String(
+      Math.max(1, Math.ceil((details as { retry_after_seconds: number }).retry_after_seconds)),
+    );
+  }
+
   return NextResponse.json(body, {
     status,
-    headers: {
-      "x-request-id": requestId,
-      "cache-control": "no-store",
-    },
+    headers,
   });
 }
 

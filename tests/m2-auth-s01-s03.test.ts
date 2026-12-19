@@ -13,8 +13,20 @@ import { GET as getPreferences } from "@/app/api/preferences/route";
 import { GET as getProgress } from "@/app/api/progress/route";
 import { PUT as putSaved } from "@/app/api/saved/[id]/route";
 import { GET as getSaved } from "@/app/api/saved/route";
-import { checkRateLimit, resetRateLimits } from "@/lib/api/rate-limit";
-import { createInviteCode, createSessionForUser, createUserAccount } from "@/lib/auth";
+import { handleApiError } from "@/lib/api/errors";
+import {
+  checkRateLimit,
+  getRateLimitBucketCount,
+  pruneExpiredRateLimits,
+  resetRateLimits,
+} from "@/lib/api/rate-limit";
+import { decodeFeedCursor, encodeFeedCursor } from "@/lib/feed/cursor";
+import {
+  createInviteCode,
+  createSessionForUser,
+  createUserAccount,
+  setTransactionUserContext,
+} from "@/lib/auth";
 import { getDbClient, resetDbClient } from "@/lib/db";
 import { ensureDbReady } from "@/lib/db/bootstrap";
 import { M1_FIXTURE_ARTICLES } from "@/lib/fixtures/m1-articles";
@@ -256,5 +268,237 @@ describe("M2 Auth, Authorization & Secret Redaction (S01, S03)", () => {
     expect(() =>
       checkRateLimit(key, { maxRequests: 2, windowMs: 60_000, nowMs: 1002 }),
     ).toThrow(/Too many requests/i);
+  });
+
+  it("S01/RLS: non-superuser PostgreSQL role supports full auth flows while enforcing cross-user RLS isolation", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    await db.exec(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'xcura_app_nonsuper') THEN
+          CREATE ROLE xcura_app_nonsuper NOSUPERUSER NOBYPASSRLS;
+        END IF;
+      END
+      $$;
+      GRANT USAGE ON SCHEMA public TO xcura_app_nonsuper;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO xcura_app_nonsuper;
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO xcura_app_nonsuper;
+    `);
+
+    await createInviteCode(db, "RLS-INVITE-ALICE", { role: "reader", maxUses: 1 });
+    await createInviteCode(db, "RLS-INVITE-BOB", { role: "reader", maxUses: 1 });
+
+    await db.exec("SET ROLE xcura_app_nonsuper");
+    try {
+      // 1. Register Alice & Bob under non-superuser role (tests preferences RLS + user_sessions write)
+      const regAlice = await postRegister(
+        new Request("http://127.0.0.1/api/auth/register", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: "rls-alice@example.com",
+            password: "AliceRlsPassword123!",
+            invite_code: "RLS-INVITE-ALICE",
+          }),
+        }),
+      );
+      expect(regAlice.status).toBe(201);
+      const aliceBody = (await regAlice.json()) as { user: { id: string } };
+      const aliceId = aliceBody.user.id;
+      const aliceCookie = (regAlice.headers.get("set-cookie") ?? "").split(";")[0]!;
+
+      const regBob = await postRegister(
+        new Request("http://127.0.0.1/api/auth/register", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: "rls-bob@example.com",
+            password: "BobRlsPassword123!",
+            invite_code: "RLS-INVITE-BOB",
+          }),
+        }),
+      );
+      expect(regBob.status).toBe(201);
+      const bobBody = (await regBob.json()) as { user: { id: string } };
+      const bobId = bobBody.user.id;
+      const bobCookie = (regBob.headers.get("set-cookie") ?? "").split(";")[0]!;
+
+      // 2. Login Alice under non-superuser role
+      const loginAlice = await postLogin(
+        new Request("http://127.0.0.1/api/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: "rls-alice@example.com",
+            password: "AliceRlsPassword123!",
+          }),
+        }),
+      );
+      expect(loginAlice.status).toBe(200);
+      const aliceLoginCookie = (loginAlice.headers.get("set-cookie") ?? "").split(";")[0]!;
+
+      // 3. Alice authenticates, saves a bookmark, and fetches feed under non-superuser role
+      const articleId = M1_FIXTURE_ARTICLES[0]!.id;
+      const saveAlice = await putSaved(
+        new Request(`http://127.0.0.1/api/saved/${articleId}`, {
+          method: "PUT",
+          headers: { cookie: aliceLoginCookie },
+        }),
+        { params: Promise.resolve({ id: articleId }) },
+      );
+      expect(saveAlice.status).toBe(200);
+
+      const feedAlice = await getFeed(
+        new Request("http://127.0.0.1/api/feed?limit=3", {
+          headers: { cookie: aliceLoginCookie },
+        }),
+      );
+      expect(feedAlice.status).toBe(200);
+
+      // 4. Bob's API call cannot see Alice's saved article
+      const savedBob = await getSaved(
+        new Request("http://127.0.0.1/api/saved", {
+          headers: { cookie: bobCookie },
+        }),
+      );
+      expect(savedBob.status).toBe(200);
+      expect((await savedBob.json()).items).toEqual([]);
+
+      // 5. Prove PostgreSQL RLS blocks cross-user reads & writes even on unfiltered SQL queries
+      await db.transaction(async (tx) => {
+        await tx.exec("SET LOCAL ROLE xcura_app_nonsuper");
+
+        // Without app.current_user_id set, RLS hides all rows
+        const unsetPrefs = await tx.query<{ user_id: string }>("SELECT user_id FROM preferences");
+        expect(unsetPrefs.rows).toEqual([]);
+        const unsetBookmarks = await tx.query<{ user_id: string }>("SELECT user_id FROM bookmarks");
+        expect(unsetBookmarks.rows).toEqual([]);
+
+        // With Bob's context set, only Bob's preferences are visible and Alice's bookmark is invisible
+        await setTransactionUserContext(tx, bobId);
+        const bobPrefs = await tx.query<{ user_id: string }>("SELECT user_id FROM preferences");
+        expect(bobPrefs.rows.map((r) => r.user_id)).toEqual([bobId]);
+
+        const bobBookmarks = await tx.query<{ user_id: string }>("SELECT user_id FROM bookmarks");
+        expect(bobBookmarks.rows).toEqual([]);
+      });
+
+      // Attempting to write a bookmark for Alice under Bob's RLS context fails
+      await expect(
+        db.transaction(async (tx) => {
+          await tx.exec("SET LOCAL ROLE xcura_app_nonsuper");
+          await setTransactionUserContext(tx, bobId);
+          await tx.query("INSERT INTO bookmarks (user_id, article_id) VALUES ($1, $2)", [
+            aliceId,
+            M1_FIXTURE_ARTICLES[1]!.id,
+          ]);
+        }),
+      ).rejects.toThrow(/row-level security/i);
+
+      // 6. Logout revokes session under non-superuser role
+      const logoutRes = await postLogout(
+        new Request("http://127.0.0.1/api/auth/logout", {
+          method: "POST",
+          headers: { cookie: aliceCookie },
+        }),
+      );
+      expect(logoutRes.status).toBe(200);
+
+      const meAfterLogout = await getMe(
+        new Request("http://127.0.0.1/api/auth/me", {
+          headers: { cookie: aliceCookie },
+        }),
+      );
+      expect((await meAfterLogout.json()).authenticated).toBe(false);
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+  });
+
+  it("S03/hardening: cursor secret fails fast in production when missing or short and never leaks secret value", () => {
+    const env = process.env as Record<string, string | undefined>;
+    const prevNodeEnv = env.NODE_ENV;
+    const prevSecret = env.XCURA_CURSOR_SECRET;
+
+    try {
+      env.NODE_ENV = "production";
+      delete env.XCURA_CURSOR_SECRET;
+      expect(() =>
+        encodeFeedCursor({ userId: "user-1", day: "2026-12-19", position: 10 }),
+      ).toThrow(/XCURA_CURSOR_SECRET must be set/);
+
+      const shortSecret = "too-short-secret-123";
+      env.XCURA_CURSOR_SECRET = shortSecret;
+      let caughtMessage = "";
+      try {
+        encodeFeedCursor({ userId: "user-1", day: "2026-12-19", position: 10 });
+      } catch (err) {
+        caughtMessage = err instanceof Error ? err.message : String(err);
+      }
+      expect(caughtMessage).toMatch(/XCURA_CURSOR_SECRET must be set/);
+      expect(caughtMessage).not.toContain(shortSecret);
+
+      env.XCURA_CURSOR_SECRET = "prod-secret-value-at-least-32-characters-long!";
+      const cursor = encodeFeedCursor({ userId: "user-1", day: "2026-12-19", position: 10 });
+      expect(decodeFeedCursor(cursor)).toEqual({
+        userId: "user-1",
+        day: "2026-12-19",
+        position: 10,
+      });
+    } finally {
+      if (prevNodeEnv === undefined) {
+        delete env.NODE_ENV;
+      } else {
+        env.NODE_ENV = prevNodeEnv;
+      }
+      if (prevSecret === undefined) {
+        delete env.XCURA_CURSOR_SECRET;
+      } else {
+        env.XCURA_CURSOR_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it("S03/hardening: rate-limit prunes expired buckets, bounds map size, and emits Retry-After on 429", async () => {
+    resetRateLimits();
+
+    // Fill expired buckets past threshold and verify lazy pruning removes them
+    for (let i = 0; i < 10; i++) {
+      checkRateLimit(`expired:${i}`, {
+        maxRequests: 2,
+        windowMs: 1_000,
+        nowMs: 1_000,
+        pruneThreshold: 5,
+      });
+    }
+    expect(getRateLimitBucketCount()).toBeLessThanOrEqual(5);
+
+    // Advance past window and trigger prune
+    checkRateLimit("fresh:1", {
+      maxRequests: 1,
+      windowMs: 60_000,
+      nowMs: 10_000,
+      pruneThreshold: 5,
+    });
+    expect(pruneExpiredRateLimits(10_000)).toBe(0);
+    expect(getRateLimitBucketCount()).toBe(1);
+
+    // Trigger 429 RATE_LIMITED and confirm Retry-After header is set by handleApiError
+    let rateLimitErr: unknown;
+    try {
+      checkRateLimit("fresh:1", { maxRequests: 1, windowMs: 60_000, nowMs: 10_500 });
+    } catch (err) {
+      rateLimitErr = err;
+    }
+    expect(rateLimitErr).toBeDefined();
+    const res = handleApiError(rateLimitErr, "req-rate-limit-test");
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+    const body = (await res.json()) as { code: string; details?: { retry_after_seconds?: number } };
+    expect(body.code).toBe("RATE_LIMITED");
+    expect(body.details?.retry_after_seconds).toBe(60);
   });
 });
