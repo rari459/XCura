@@ -158,6 +158,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
               timezone: config.timezone,
               dailyFirstPublicationsCap: config.daily_first_publications_max,
               now: drainNow,
+              fencingToken: claim.fencingToken,
             });
             jobsProcessed += 1;
             if (outcome.status === "published") {
@@ -224,6 +225,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
               timezone: config.timezone,
               dailyFirstPublicationsCap: config.daily_first_publications_max,
               now: drainNow,
+              fencingToken: claim.fencingToken,
             });
             jobsProcessed += 1;
             if (outcome.status === "published") {

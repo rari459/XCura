@@ -441,6 +441,12 @@ describe("M4 Worker Lease Recovery, Fencing Tokens, Scheduler Catch-Up & NeurOs 
     expect(run1.jobsProcessed).toBe(1);
     expect(run1.jobsPublished).toBe(1);
     expect(run1.scheduler?.windows.find((w) => w.jobName === "planner")?.reason).toBe("completed");
+    const job1Row = await db.query<{ status: string; fencing_token: number }>(
+      `SELECT status, fencing_token FROM jobs WHERE id = $1`,
+      [job1.jobId],
+    );
+    expect(job1Row.rows[0]?.status).toBe("published");
+    expect(Number(job1Row.rows[0]?.fencing_token)).toBe(1);
 
     // Simulate an expired lease on another queued job created by the planner
     const remainingQueued = await db.query<{ id: string }>(
@@ -480,13 +486,15 @@ describe("M4 Worker Lease Recovery, Fencing Tokens, Scheduler Catch-Up & NeurOs 
         [expiredJobId],
       );
       expect(["published", "quarantined", "rejected"]).toContain(expiredRow.rows[0]?.status);
-      expect(Number(expiredRow.rows[0]?.fencing_token)).toBeGreaterThanOrEqual(2);
+      expect(Number(expiredRow.rows[0]?.fencing_token)).toBe(2);
     }
 
-    const job2Row = await db.query<{ status: string }>(`SELECT status FROM jobs WHERE id = $1`, [
-      job2.jobId,
-    ]);
+    const job2Row = await db.query<{ status: string; fencing_token: number }>(
+      `SELECT status, fencing_token FROM jobs WHERE id = $1`,
+      [job2.jobId],
+    );
     expect(["published", "quarantined", "rejected"]).toContain(job2Row.rows[0]?.status);
+    expect(Number(job2Row.rows[0]?.fencing_token)).toBe(1);
   });
 
   it("M4 hardening: reclaims failed and stale running schedule windows, and schedules retry on drainJobs catch", async () => {
@@ -608,5 +616,91 @@ describe("M4 Worker Lease Recovery, Fencing Tokens, Scheduler Catch-Up & NeurOs 
     expect(jobAfterCatch.rows[0]?.attempts).toBe(1);
     expect(jobAfterCatch.rows[0]?.lease_until).toBeNull();
     expect(jobAfterCatch.rows[0]?.last_error).toContain("Simulated unexpected provider fleet error");
+  });
+
+  it("M3/M4 integration: real-provider worker path passes pre-acquired fencingToken to runPipelineJob without double-incrementing", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const now = new Date("2026-12-23T18:00:00.000Z"); // 10:00 PST
+    const fleet = createDefaultProviderFleetConfig();
+    fleet.codex_cli = {
+      ...fleet.codex_cli,
+      enabled: true,
+    };
+
+    const mockSuite = createMockProviderSuite();
+
+    await runProviderCapabilityProbe(db, "codex_cli", fleet.codex_cli, {
+      transport: {
+        isSimulated: true,
+        async probe() {
+          return { available: true, authenticated: true, policyAllowed: true };
+        },
+      },
+      now,
+    });
+
+    const conceptRow = await db.query<{
+      id: string;
+      domain: string;
+      title: string;
+      classification: "fundamental" | "applied";
+    }>(
+      `SELECT id, domain, title, classification
+       FROM concepts
+       WHERE id NOT IN (SELECT concept_id FROM articles WHERE concept_id IS NOT NULL)
+       ORDER BY id ASC
+       LIMIT 1`,
+    );
+    const brief = (await mockSuite.planner.planBriefs({
+      available_brief_slots: 1,
+      unseen_reserve_count: 0,
+      unseen_reserve_target: 10,
+      candidate_concepts: conceptRow.rows,
+    }))[0]!;
+    const created = await claimNewBriefJob(db, {
+      briefKey: "m3-m4-real-provider-fencing-test",
+      brief,
+      generationDay: "2026-12-23",
+      timezone: TIMEZONE,
+    });
+    expect(created.granted).toBe(true);
+    await db.query(`UPDATE jobs SET available_at = $1 WHERE id = $2`, [
+      now.toISOString(),
+      created.jobId,
+    ]);
+
+    const cycle = await runWorkerCycle({
+      db,
+      mock: false,
+      maxJobs: 1,
+      now,
+      fleetConfig: fleet,
+      providerTransport: {
+        isSimulated: true,
+        async draftArticle(_provider, targetBrief) {
+          return mockSuite.author.draftArticle(targetBrief);
+        },
+        async reviewArticle(_provider, article, evidence) {
+          return mockSuite.reviewer.reviewArticle(article, evidence);
+        },
+      },
+    });
+
+    expect(cycle.status).toBe("ok");
+    expect(cycle.errors).toEqual([]);
+    expect(cycle.jobsProcessed).toBe(1);
+
+    // Only codex_cli is ready (no independent reviewer), so G05 quarantines the job cleanly,
+    // and fencing_token is strictly 1 (claimed once by worker, honored by runPipelineJob).
+    const jobRow = await db.query<{ status: string; fencing_token: number; last_error: string | null }>(
+      `SELECT status, fencing_token, last_error FROM jobs WHERE id = $1`,
+      [created.jobId],
+    );
+    expect(jobRow.rows[0]?.status).toBe("quarantined");
+    expect(Number(jobRow.rows[0]?.fencing_token)).toBe(1);
+    expect(jobRow.rows[0]?.last_error ?? "").not.toContain("already has an active lease");
   });
 });
