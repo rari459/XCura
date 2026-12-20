@@ -132,3 +132,50 @@ firebase apphosting:rollouts:create xcura-web \
    - The web app runs standalone with zero AI providers configured.
 3. **Secrets hygiene:**
    - Both `DATABASE_URL` and `XCURA_CURSOR_SECRET` are scoped to `availability: [RUNTIME]` only and never exposed during `next build`.
+
+---
+
+## 5. NeurOs DBOS Scheduled Worker (Supabase Cloud Postgres)
+
+The feed-generation worker (`npm run worker:run`) is wired as a NeurOs DBOS scheduled workflow in `neuros.yaml` (`daily_content_pipeline`, cron `30 0 * * *`, timezone `America/Los_Angeles`, `on_missed: catch_up_one`) with container assets in `deploy/dbos-worker/Dockerfile` and `deploy/dbos-worker/compose.yaml`.
+
+### 5.1 Environment Variables
+Supply `DATABASE_URL` at runtime (never commit credentials to git):
+- **`DATABASE_URL`** *(required for live runs)*: Use the **Supabase direct or Supavisor session pooler (`:5432`)** connection string with `?sslmode=require` (or `verify-ca`/`verify-full` with optional `DATABASE_CA_CERT`):
+  ```text
+  postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require
+  ```
+- **Hard `$0` paid inference & daily cap defaults** (baked into `deploy/dbos-worker/Dockerfile` and `deploy/dbos-worker/compose.yaml`, validated fail-closed by `src/lib/config/schema.ts`):
+  - `XCURA_PAID_INFERENCE_BUDGET_USD=0`
+  - `XCURA_PAID_FALLBACK=false`
+  - `XCURA_DAILY_NEW_BRIEFS_MAX=25`
+  - `XCURA_DAILY_FIRST_PUBLICATIONS_MAX=25`
+  - `XCURA_TIMEZONE=America/Los_Angeles`
+
+### 5.2 One-Shot Smoke Test (`--once --mock --dry-run`)
+Verify the worker locally or in Docker without mutating articles/caps or making outbound provider calls:
+
+```bash
+# Local Node smoke test (uses local PGlite if DATABASE_URL is unset)
+npm run worker:run -- --once --mock --dry-run
+
+# Containerized smoke test via Compose
+docker compose -f deploy/dbos-worker/compose.yaml --profile smoke run --rm xcura-dbos-worker-smoke
+```
+
+Confirm the JSON output reports `"status":"ok"`, `"mode":"dry_run_mock"`, `"paidInferenceBudgetUsd":0`, and `"paidFallback":false`.
+
+### 5.3 Live Scheduled Runs
+1. **Via NeurOs DBOS (recommended — single owner for cron + catch-up):**
+   Validate and register `neuros.yaml` with the NeurOs CLI, or run a single container cycle against Supabase:
+   ```bash
+   neuros validate --json /paperclip/neuros/xcura
+   DATABASE_URL="postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" \
+     docker compose -f deploy/dbos-worker/compose.yaml run --rm xcura-dbos-worker
+   ```
+2. **Standalone Docker Compose scheduled daemon** (when running without an external NeurOs DBOS host):
+   ```bash
+   DATABASE_URL="postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" \
+     docker compose -f deploy/dbos-worker/compose.yaml --profile scheduled up -d xcura-dbos-worker-loop
+   ```
+   Idempotent `scheduler_runs` windows and transactional `FOR UPDATE` daily caps (`<=25` briefs started and `<=25` first publications per `America/Los_Angeles` day) prevent duplicate runs or cap overruns.

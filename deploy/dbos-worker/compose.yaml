@@ -1,0 +1,74 @@
+# NeurOs DBOS scheduled feed-generation worker for xcura v1.1 (Supabase Cloud Postgres).
+#
+# Usage:
+#   1. One-shot smoke test (no Supabase secret required; uses local PGlite if DATABASE_URL is unset):
+#        docker compose -f deploy/dbos-worker/compose.yaml --profile smoke run --rm xcura-dbos-worker-smoke
+#
+#   2. Single DBOS-scheduled live cycle against Supabase Cloud Postgres (?sslmode=require):
+#        DATABASE_URL="postgresql://..." docker compose -f deploy/dbos-worker/compose.yaml run --rm xcura-dbos-worker
+#
+#   3. Standalone scheduled daily daemon (when running without an external NeurOs DBOS host):
+#        DATABASE_URL="postgresql://..." docker compose -f deploy/dbos-worker/compose.yaml --profile scheduled up -d xcura-dbos-worker-loop
+#
+# Never commit real DATABASE_URL credentials or provider secrets to this file.
+
+x-worker-common: &worker-common
+  build:
+    context: ../..
+    dockerfile: deploy/dbos-worker/Dockerfile
+  init: true
+
+x-worker-env: &worker-env
+  NODE_ENV: production
+  TZ: ${XCURA_TIMEZONE:-America/Los_Angeles}
+  XCURA_TIMEZONE: ${XCURA_TIMEZONE:-America/Los_Angeles}
+  # Hard constraints: $0 paid inference, zero paid fallback, <=25 daily briefs/publications.
+  XCURA_PAID_INFERENCE_BUDGET_USD: "0"
+  XCURA_PAID_FALLBACK: "false"
+  XCURA_DAILY_NEW_BRIEFS_MAX: "25"
+  XCURA_DAILY_FIRST_PUBLICATIONS_MAX: "25"
+  # NeurOs workflow metadata (mirrors neuros.yaml daily_content_pipeline).
+  NEUROS_WORKFLOW_NAME: daily_content_pipeline
+  NEUROS_SCHEDULE_CRON: "30 0 * * *"
+  NEUROS_ON_MISSED: catch_up_one
+
+services:
+  # Primary DBOS-invoked one-shot worker (one owner per job: DBOS owns retries/schedule).
+  xcura-dbos-worker:
+    <<: *worker-common
+    restart: "no"
+    environment:
+      <<: *worker-env
+      # Supply Supabase direct or session pooler URL (:5432) with ?sslmode=require via host env.
+      DATABASE_URL: ${DATABASE_URL:?Set Supabase direct/session pooler DATABASE_URL with sslmode=require}
+      DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
+    command: ["--once"]
+
+  # Deterministic smoke-test target (--once --mock --dry-run) with zero outbound calls or DB writes.
+  xcura-dbos-worker-smoke:
+    <<: *worker-common
+    profiles: ["smoke"]
+    restart: "no"
+    environment:
+      <<: *worker-env
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
+    command: ["--once", "--mock", "--dry-run"]
+
+  # Optional standalone scheduled loop (relies on DB-backed scheduler_runs idempotency & <=25/day caps).
+  xcura-dbos-worker-loop:
+    <<: *worker-common
+    profiles: ["scheduled"]
+    restart: unless-stopped
+    environment:
+      <<: *worker-env
+      DATABASE_URL: ${DATABASE_URL:?Set Supabase direct/session pooler DATABASE_URL with sslmode=require}
+      DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
+      WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-1800}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        while true; do
+          npm run worker:run -- --once || true
+          sleep "$${WORKER_INTERVAL_SECONDS:-1800}"
+        done

@@ -29,6 +29,7 @@ import {
 import { runSchedulerCatchUp, type SchedulerCatchUpReport } from "./scheduler";
 
 export interface WorkerCliOptions {
+  once?: boolean;
   mock?: boolean;
   dryRun?: boolean;
   forceSchedule?: boolean;
@@ -60,13 +61,16 @@ export interface WorkerRunSummary {
 }
 
 export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
+  let once = false;
   let mock = false;
   let dryRun = false;
   let forceSchedule = false;
   let maxJobs = 3;
 
   for (const arg of argv) {
-    if (arg === "--mock") {
+    if (arg === "--once") {
+      once = true;
+    } else if (arg === "--mock") {
       mock = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
@@ -80,13 +84,17 @@ export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
     }
   }
 
-  return { mock, dryRun, forceSchedule, maxJobs };
+  return once
+    ? { once: true, mock, dryRun, forceSchedule, maxJobs }
+    : { mock, dryRun, forceSchedule, maxJobs };
 }
 
 /**
- * Runs a single standalone worker cycle (compatible with `npm run worker:run` and
- * `neuros.yaml`'s `daily_content_pipeline` workflow with the NeurOs service off).
+ * Runs a single standalone worker cycle (compatible with `npm run worker:run`,
+ * `npm run worker:run -- --once --mock --dry-run`, and `neuros.yaml`'s
+ * `daily_content_pipeline` workflow with the NeurOs service off).
  *
+ * - `--once`: explicitly executes a single bounded worker cycle and exits.
  * - `--dry-run`: checks DB readiness and previews editorial plan without mutating articles/caps.
  * - `--mock`: runs full catch-up + job processing deterministically using mock providers.
  * - default (no `--mock`): strictly fail-closed real providers (`$0` paid inference, `paid_fallback: false`).
