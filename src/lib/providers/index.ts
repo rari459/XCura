@@ -35,6 +35,7 @@ export {
   CliProviderTransport,
   buildDraftPrompt,
   buildReviewPrompt,
+  buildSanitizedChildEnv,
   classifyCliError,
   createCliProviderTransport,
   parseStrictJsonResponse,

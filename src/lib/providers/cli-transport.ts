@@ -67,6 +67,34 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const MAX_ERROR_SNIPPET_LENGTH = 300;
 
+const STRIPPED_CHILD_ENV_KEYS = new Set([
+  "DATABASE_URL",
+  "DATABASE_CA_CERT",
+  "XCURA_CURSOR_SECRET",
+  "PGPASSWORD",
+]);
+const STRIPPED_CHILD_ENV_PATTERN = /^XCURA_.*_SECRET$/i;
+
+const HTTP_401_PATTERN = /\b401\b/;
+const HTTP_402_PATTERN = /\b402\b/;
+const HTTP_403_PATTERN = /\b403\b/;
+const HTTP_429_PATTERN = /\b429\b/;
+const BENIGN_CREDENTIAL_BANNER_LINE = /^\s*loaded cached credentials\.?\s*$/gim;
+
+export function buildSanitizedChildEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const sanitized: Record<string, string> = {};
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (value === undefined) continue;
+    if (STRIPPED_CHILD_ENV_KEYS.has(key.toUpperCase()) || STRIPPED_CHILD_ENV_PATTERN.test(key)) {
+      continue;
+    }
+    sanitized[key] = value;
+  }
+  return sanitized as NodeJS.ProcessEnv;
+}
+
 function sanitizeErrorSnippet(raw: string): string {
   return redactString(raw).replace(/\s+/g, " ").trim().slice(0, MAX_ERROR_SNIPPET_LENGTH);
 }
@@ -77,11 +105,11 @@ export function classifyCliError(
   exitCode?: number | null,
 ): ProviderTransportError {
   const safeDetail = sanitizeErrorSnippet(detail);
-  const lower = detail.toLowerCase();
+  const lower = detail.replace(BENIGN_CREDENTIAL_BANNER_LINE, "").toLowerCase();
 
   if (
-    lower.includes("401") ||
-    lower.includes("403") ||
+    HTTP_401_PATTERN.test(lower) ||
+    HTTP_403_PATTERN.test(lower) ||
     lower.includes("unauthorized") ||
     lower.includes("unauthenticated") ||
     lower.includes("invalid api key") ||
@@ -90,7 +118,12 @@ export function classifyCliError(
     lower.includes("login required") ||
     lower.includes("invalid_grant") ||
     lower.includes("expired token") ||
-    lower.includes("credential")
+    lower.includes("invalid credential") ||
+    lower.includes("missing credential") ||
+    lower.includes("expired credential") ||
+    lower.includes("credentials failed") ||
+    lower.includes("failed to load credential") ||
+    lower.includes("could not load the default credentials")
   ) {
     return new ProviderTransportError(
       "auth_failure",
@@ -102,7 +135,7 @@ export function classifyCliError(
     lower.includes("billing") ||
     lower.includes("paid tier") ||
     lower.includes("payment required") ||
-    lower.includes("402") ||
+    HTTP_402_PATTERN.test(lower) ||
     lower.includes("credit balance") ||
     lower.includes("upgrade required")
   ) {
@@ -113,7 +146,7 @@ export function classifyCliError(
   }
 
   if (
-    lower.includes("429") ||
+    HTTP_429_PATTERN.test(lower) ||
     lower.includes("rate limit") ||
     lower.includes("rate_limit") ||
     lower.includes("too many requests") ||
@@ -362,8 +395,8 @@ export class CliProviderTransport implements ProviderExecutionTransport {
 
     return new Promise<string>((resolve, reject) => {
       let settled = false;
-      let stdout = "";
-      let stderr = "";
+      const stdoutChunks: Buffer[] = [];
+      const stderrChunks: Buffer[] = [];
       let stdoutBytes = 0;
       let stderrBytes = 0;
       let timedOut = false;
@@ -385,7 +418,7 @@ export class CliProviderTransport implements ProviderExecutionTransport {
         child = this.spawnFn(spec.command, [...spec.args], {
           cwd: this.cwd,
           stdio: ["pipe", "pipe", "pipe"],
-          env: process.env,
+          env: buildSanitizedChildEnv(process.env),
         });
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Failed to spawn CLI process";
@@ -409,7 +442,7 @@ export class CliProviderTransport implements ProviderExecutionTransport {
       }, this.timeoutMs);
 
       child.stdout?.on("data", (chunk: Buffer | string) => {
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
         stdoutBytes += buf.byteLength;
         if (stdoutBytes > this.maxOutputBytes) {
           outputExceeded = true;
@@ -426,15 +459,16 @@ export class CliProviderTransport implements ProviderExecutionTransport {
           );
           return;
         }
-        stdout += buf.toString("utf8");
+        stdoutChunks.push(buf);
       });
 
       child.stderr?.on("data", (chunk: Buffer | string) => {
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        stderrBytes += buf.byteLength;
-        if (stderrBytes <= this.maxOutputBytes) {
-          stderr += buf.toString("utf8");
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
+        if (stderrBytes < this.maxOutputBytes) {
+          const remaining = this.maxOutputBytes - stderrBytes;
+          stderrChunks.push(buf.byteLength <= remaining ? buf : buf.subarray(0, remaining));
         }
+        stderrBytes += buf.byteLength;
       });
 
       child.on("error", (err: Error) => {
@@ -443,6 +477,8 @@ export class CliProviderTransport implements ProviderExecutionTransport {
 
       child.on("close", (code: number | null) => {
         if (timedOut || outputExceeded) return;
+        const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+        const stderr = Buffer.concat(stderrChunks).toString("utf8");
         if (code !== 0) {
           const detail = stderr.trim() || stdout.trim() || `Process exited with code ${code}`;
           finish(classifyCliError(provider, detail, code));

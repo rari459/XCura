@@ -300,4 +300,122 @@ describe("M8a CLI ProviderExecutionTransport (gemini -> codex -> claude)", () =>
     await assertion;
     expect(hungFake.kill).toHaveBeenCalledWith("SIGTERM");
   });
+
+  it("does not misclassify Gemini startup credential banner or numeric substrings as auth_failure", async () => {
+    const brief = sampleBrief();
+    const transport = new CliProviderTransport({ isSimulated: true });
+
+    // Benign "Loaded cached credentials." banner + 429 RESOURCE_EXHAUSTED -> rate_limit
+    const geminiQuotaFake = createFakeChild();
+    spawnMock.mockReturnValueOnce(geminiQuotaFake.child);
+    const geminiQuotaPromise = transport.draftArticle("gemini_free_api", brief);
+    geminiQuotaFake.stderr.end(
+      "Loaded cached credentials.\nError 429 RESOURCE_EXHAUSTED: quota exceeded",
+    );
+    geminiQuotaFake.emitClose(1);
+
+    await expect(geminiQuotaPromise).rejects.toSatisfy(
+      (err: unknown) => err instanceof ProviderTransportError && err.kind === "rate_limit",
+    );
+
+    // Request ID / port containing "401" substring must remain transient
+    const reqIdFake = createFakeChild();
+    spawnMock.mockReturnValueOnce(reqIdFake.child);
+    const reqIdPromise = transport.draftArticle("gemini_free_api", brief);
+    reqIdFake.stderr.end("Upstream timeout on port 8401 (request_id=req_40199_xyz)");
+    reqIdFake.emitClose(1);
+
+    await expect(reqIdPromise).rejects.toSatisfy(
+      (err: unknown) => err instanceof ProviderTransportError && err.kind === "transient",
+    );
+
+    // Explicit credential failure phrase still classifies as auth_failure
+    const invalidCredFake = createFakeChild();
+    spawnMock.mockReturnValueOnce(invalidCredFake.child);
+    const invalidCredPromise = transport.draftArticle("gemini_free_api", brief);
+    invalidCredFake.stderr.end("Error: failed to load credentials for default profile");
+    invalidCredFake.emitClose(1);
+
+    await expect(invalidCredPromise).rejects.toSatisfy(
+      (err: unknown) => err instanceof ProviderTransportError && err.kind === "auth_failure",
+    );
+  });
+
+  it("S03: strips XCura secrets from spawned CLI child env while preserving PATH", async () => {
+    const brief = sampleBrief();
+    const validArticle = await new MockAuthorProvider().draftArticle(brief);
+    const transport = new CliProviderTransport({ isSimulated: true });
+
+    const envKeys = [
+      "DATABASE_URL",
+      "DATABASE_CA_CERT",
+      "XCURA_CURSOR_SECRET",
+      "PGPASSWORD",
+      "XCURA_ADMIN_SECRET",
+    ] as const;
+    const saved = new Map<string, string | undefined>(envKeys.map((k) => [k, process.env[k]]));
+
+    process.env.DATABASE_URL = "postgres://xcura:supersecret@db.internal:5432/xcura";
+    process.env.DATABASE_CA_CERT = "-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----";
+    process.env.XCURA_CURSOR_SECRET = "cursor-secret-value-at-least-32-chars-long";
+    process.env.PGPASSWORD = "pg-secret-password";
+    process.env.XCURA_ADMIN_SECRET = "extra-xcura-secret";
+
+    try {
+      const fake = createFakeChild();
+      spawnMock.mockReturnValueOnce(fake.child);
+
+      const promise = transport.draftArticle("gemini_free_api", brief);
+      fake.stdout.end(JSON.stringify(validArticle));
+      fake.emitClose(0);
+      await promise;
+
+      const spawnOptions = spawnMock.mock.calls.at(-1)?.[2] as { env?: NodeJS.ProcessEnv };
+      expect(spawnOptions?.env).toBeDefined();
+      expect(spawnOptions.env?.PATH).toBe(process.env.PATH);
+      expect(spawnOptions.env?.DATABASE_URL).toBeUndefined();
+      expect(spawnOptions.env?.DATABASE_CA_CERT).toBeUndefined();
+      expect(spawnOptions.env?.XCURA_CURSOR_SECRET).toBeUndefined();
+      expect(spawnOptions.env?.PGPASSWORD).toBeUndefined();
+      expect(spawnOptions.env?.XCURA_ADMIN_SECRET).toBeUndefined();
+    } finally {
+      for (const [k, v] of saved.entries()) {
+        if (v === undefined) {
+          delete process.env[k];
+        } else {
+          process.env[k] = v;
+        }
+      }
+    }
+  });
+
+  it("decodes multi-byte UTF-8 JSON split mid-character across stdout Buffer chunks without U+FFFD corruption", async () => {
+    const brief = sampleBrief();
+    const validArticle = await new MockAuthorProvider().draftArticle(brief);
+    const utf8Title = "Paging — 仮想記憶 🚀";
+    const articleWithUtf8 = { ...validArticle, title: utf8Title };
+    const payloadBytes = Buffer.from(JSON.stringify(articleWithUtf8), "utf8");
+
+    // Locate the 4-byte UTF-8 sequence for 🚀 (F0 9F 9A 80) and split right in the middle of it
+    const rocketBytes = Buffer.from("🚀", "utf8");
+    const rocketOffset = payloadBytes.indexOf(rocketBytes);
+    expect(rocketOffset).toBeGreaterThan(0);
+    const splitIndex = rocketOffset + 2;
+
+    const firstChunk = payloadBytes.subarray(0, splitIndex);
+    const secondChunk = payloadBytes.subarray(splitIndex);
+
+    const transport = new CliProviderTransport({ isSimulated: true });
+    const fake = createFakeChild();
+    spawnMock.mockReturnValueOnce(fake.child);
+
+    const promise = transport.draftArticle("codex_cli", brief);
+    fake.stdout.write(firstChunk);
+    fake.stdout.end(secondChunk);
+    fake.emitClose(0);
+
+    const result = await promise;
+    expect(result.title).toBe(utf8Title);
+    expect(result.title).not.toContain("\uFFFD");
+  });
 });
