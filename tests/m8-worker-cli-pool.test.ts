@@ -22,7 +22,11 @@ import {
   type ReviewVerdict,
 } from "@/lib/providers";
 import type { ArticlePayload } from "@/lib/schemas/article";
-import { resolveWorkerProviderTransport, runWorkerCycle } from "@/worker";
+import {
+  resolveWorkerFleetConfig,
+  resolveWorkerProviderTransport,
+  runWorkerCycle,
+} from "@/worker";
 
 const TIMEZONE = "America/Los_Angeles";
 
@@ -588,5 +592,225 @@ describe("M8b-1 Worker CLI Pool Transport Wiring (gemini -> codex -> claude)", (
     );
     expect(jobRow.rows[0]?.status).toBe("retry_wait");
     expect(jobRow.rows[0]?.last_error).toContain("No eligible verified provider available");
+  });
+
+  it("excludes persisted job.artifact.author_provider when selecting independent reviewer on resumed drafts", async () => {
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+
+    const t1 = new Date("2026-12-24T19:00:00.000Z");
+    // Step 1: Only gemini_free_api is ready -> drafts and checkpoints artifact.author_provider = "gemini_free_api",
+    // then quarantines because no independent reviewer is available.
+    const fleet1 = await seedVerifiedProviders(db, ["gemini_free_api"], t1);
+    const [jobId] = await enqueueUnseenBriefJobs(db, 1, t1, "m8b1-resumed-draft");
+
+    const mockSuite = createMockProviderSuite();
+    const jobRowBefore = await db.query<{ brief: EditorialBrief }>(
+      `SELECT brief FROM jobs WHERE id = $1`,
+      [jobId],
+    );
+    const prebuiltDraft = await mockSuite.author.draftArticle(jobRowBefore.rows[0]!.brief);
+
+    const { spawnFn: spawnCycle1, calls: callsCycle1 } = createFakeCliSpawn(() => ({
+      code: 0,
+      stdout: JSON.stringify(prebuiltDraft),
+    }));
+
+    const cycle1 = await runWorkerCycle({
+      db,
+      mock: false,
+      maxJobs: 1,
+      now: t1,
+      fleetConfig: fleet1,
+      cliTransportOptions: {
+        isSimulated: true,
+        spawnFn: spawnCycle1 as unknown as typeof import("node:child_process").spawn,
+      },
+    });
+
+    expect(cycle1.status).toBe("ok");
+    expect(cycle1.jobsPublished).toBe(0);
+    expect(cycle1.jobsDeferredOrQuarantined).toBe(1);
+    expect(callsCycle1).toHaveLength(1);
+    expect(callsCycle1[0]!.command).toBe(CLI_PROVIDER_COMMANDS.gemini_free_api.command);
+
+    const quarantinedJob = await db.query<{
+      status: string;
+      artifact: { draft?: ArticlePayload; author_provider?: string } | null;
+    }>(`SELECT status, artifact FROM jobs WHERE id = $1`, [jobId]);
+    expect(quarantinedJob.rows[0]?.status).toBe("quarantined");
+    expect(quarantinedJob.rows[0]?.artifact?.draft).toBeTruthy();
+    expect(quarantinedJob.rows[0]?.artifact?.author_provider).toBe("gemini_free_api");
+
+    // Step 2: Operator retries the quarantined job while codex_cli and gemini_free_api are ready
+    // (claude_code remains disabled). selectAuthorProvider routes CS to codex_cli, but the
+    // persisted draft was authored by gemini_free_api, so the worker must exclude gemini_free_api
+    // and select codex_cli as independent reviewer instead of failing with SELF_REVIEW_FORBIDDEN.
+    const t2 = new Date("2026-12-24T19:05:00.000Z");
+    const fleet2 = await seedVerifiedProviders(db, ["gemini_free_api", "codex_cli"], t2);
+    expect(fleet2.claude_code.enabled).toBe(false);
+
+    await db.query(
+      `UPDATE jobs
+       SET status = 'queued',
+           available_at = $1,
+           lease_until = NULL,
+           last_error = NULL
+       WHERE id = $2`,
+      [new Date(t1.getTime() - 1000).toISOString(), jobId],
+    );
+
+    const { spawnFn: spawnCycle2, calls: callsCycle2 } = createFakeCliSpawn(
+      (_command, _args, stdinText) => {
+        const article = extractArticleFromReviewPrompt(stdinText);
+        return {
+          code: 0,
+          stdout: JSON.stringify(approvingVerdict(article.sources.map((s) => s.evidence_id))),
+        };
+      },
+    );
+
+    const cycle2 = await runWorkerCycle({
+      db,
+      mock: false,
+      maxJobs: 1,
+      now: t2,
+      fleetConfig: fleet2,
+      cliTransportOptions: {
+        isSimulated: true,
+        spawnFn: spawnCycle2 as unknown as typeof import("node:child_process").spawn,
+      },
+    });
+
+    expect(cycle2.status).toBe("ok");
+    expect(cycle2.jobsProcessed).toBe(1);
+    expect(cycle2.jobsPublished).toBe(1);
+    expect(cycle2.jobsDeferredOrQuarantined).toBe(0);
+    expect(cycle2.errors).toEqual([]);
+
+    // Resumed draft skips re-drafting and invokes codex_cli (not gemini_free_api) as reviewer
+    expect(callsCycle2).toHaveLength(1);
+    expect(callsCycle2[0]!.command).toBe(CLI_PROVIDER_COMMANDS.codex_cli.command);
+
+    const publishedJob = await db.query<{ status: string; last_error: string | null }>(
+      `SELECT status, last_error FROM jobs WHERE id = $1`,
+      [jobId],
+    );
+    expect(publishedJob.rows[0]?.status).toBe("published");
+    expect(publishedJob.rows[0]?.last_error).toBeNull();
+
+    const auditRes = await db.query<{
+      details: { author_provider: string; reviewer_provider: string };
+    }>(
+      `SELECT details FROM audit_events WHERE action = 'article.published' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(auditRes.rows[0]?.details.author_provider).toBe("gemini_free_api");
+    expect(auditRes.rows[0]?.details.reviewer_provider).toBe("codex_cli");
+  });
+
+  it("resolves CLI worker fleetConfig fail-closed by default and honors explicit env opt-in", async () => {
+    // (a) Unset env remains strictly fail-closed (identical to createDefaultProviderFleetConfig)
+    const defaultFleet = resolveWorkerFleetConfig({});
+    expect(defaultFleet).toEqual(createDefaultProviderFleetConfig());
+    expect(defaultFleet.gemini_free_api.enabled).toBe(false);
+    expect(defaultFleet.gemini_free_api.billingStatus).toBe("unknown");
+    expect(defaultFleet.gemini_free_api.paidFallback).toBe(false);
+    expect(defaultFleet.codex_cli.enabled).toBe(false);
+    expect(defaultFleet.codex_cli.paidFallback).toBe(false);
+    expect(defaultFleet.claude_code.enabled).toBe(false);
+    expect(defaultFleet.claude_code.paidFallback).toBe(false);
+
+    // (b) Explicit opt-in enables only requested valid providers with paidFallback: false
+    const optedInFleet = resolveWorkerFleetConfig({
+      XCURA_ENABLED_PROVIDERS: "gemini_free_api, codex_cli, unknown_paid_provider, ",
+      XCURA_GEMINI_BILLING_STATUS: "free_only_verified",
+    });
+    expect(optedInFleet.gemini_free_api.enabled).toBe(true);
+    expect(optedInFleet.gemini_free_api.billingStatus).toBe("free_only_verified");
+    expect(optedInFleet.gemini_free_api.paidFallback).toBe(false);
+    expect(optedInFleet.codex_cli.enabled).toBe(true);
+    expect(optedInFleet.codex_cli.paidFallback).toBe(false);
+    expect(optedInFleet.claude_code.enabled).toBe(false);
+    expect(optedInFleet.claude_code.paidFallback).toBe(false);
+
+    // (c) Ambiguous / non-matching XCURA_GEMINI_BILLING_STATUS keeps Gemini fail-closed
+    const billingEnabledFleet = resolveWorkerFleetConfig({
+      XCURA_ENABLED_PROVIDERS: "gemini_free_api",
+      XCURA_GEMINI_BILLING_STATUS: "billing_enabled",
+    });
+    expect(billingEnabledFleet.gemini_free_api.enabled).toBe(true);
+    expect(billingEnabledFleet.gemini_free_api.billingStatus).toBe("billing_enabled");
+    expect(billingEnabledFleet.gemini_free_api.paidFallback).toBe(false);
+
+    for (const invalidValue of [
+      "FREE_ONLY_VERIFIED",
+      "free_only_verified ",
+      " free_only_verified",
+      "free",
+      "true",
+      "",
+    ]) {
+      const ambiguousFleet = resolveWorkerFleetConfig({
+        XCURA_ENABLED_PROVIDERS: "gemini_free_api",
+        XCURA_GEMINI_BILLING_STATUS: invalidValue,
+      });
+      expect(ambiguousFleet.gemini_free_api.billingStatus).toBe("unknown");
+      expect(ambiguousFleet.gemini_free_api.paidFallback).toBe(false);
+    }
+
+    // Verify runWorkerCycle falls back to resolveWorkerFleetConfig(process.env) when fleetConfig is omitted
+    await resetDbClient();
+    const db = getDbClient();
+    await ensureDbReady(db, { seedIfEmpty: true });
+    const now = new Date("2026-12-24T19:15:00.000Z");
+    await seedVerifiedProviders(db, ["gemini_free_api", "codex_cli"], now);
+    const [jobId] = await enqueueUnseenBriefJobs(db, 1, now, "m8b1-env-optin");
+
+    const mockSuite = createMockProviderSuite();
+    const jobRowBefore = await db.query<{ brief: EditorialBrief }>(
+      `SELECT brief FROM jobs WHERE id = $1`,
+      [jobId],
+    );
+    const prebuiltDraft = await mockSuite.author.draftArticle(jobRowBefore.rows[0]!.brief);
+
+    const prevEnabled = process.env.XCURA_ENABLED_PROVIDERS;
+    const prevBilling = process.env.XCURA_GEMINI_BILLING_STATUS;
+    process.env.XCURA_ENABLED_PROVIDERS = "gemini_free_api,codex_cli";
+    process.env.XCURA_GEMINI_BILLING_STATUS = "free_only_verified";
+
+    try {
+      const { spawnFn, calls } = createFakeCliSpawn((_command, _args, stdinText) => {
+        if (stdinText.includes("Editorial brief JSON:\n")) {
+          return { code: 0, stdout: JSON.stringify(prebuiltDraft) };
+        }
+        const article = extractArticleFromReviewPrompt(stdinText);
+        return {
+          code: 0,
+          stdout: JSON.stringify(approvingVerdict(article.sources.map((s) => s.evidence_id))),
+        };
+      });
+
+      const cycle = await runWorkerCycle({
+        db,
+        mock: false,
+        maxJobs: 1,
+        now,
+        cliTransportOptions: {
+          isSimulated: true,
+          spawnFn: spawnFn as unknown as typeof import("node:child_process").spawn,
+        },
+      });
+
+      expect(cycle.status).toBe("ok");
+      expect(cycle.jobsProcessed).toBe(1);
+      expect(cycle.jobsPublished).toBe(1);
+      expect(calls).toHaveLength(2);
+    } finally {
+      if (prevEnabled === undefined) delete process.env.XCURA_ENABLED_PROVIDERS;
+      else process.env.XCURA_ENABLED_PROVIDERS = prevEnabled;
+      if (prevBilling === undefined) delete process.env.XCURA_GEMINI_BILLING_STATUS;
+      else process.env.XCURA_GEMINI_BILLING_STATUS = prevBilling;
+    }
   });
 });

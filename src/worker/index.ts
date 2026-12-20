@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { getPipelinePauseState } from "@/lib/admin/service";
 import { loadConfig, type XcuraConfig } from "@/lib/config";
+import type { EligibleProvider } from "@/lib/config/schema";
 import { ensureDbReady } from "@/lib/db/bootstrap";
 import { checkDbReadiness, createDbClient } from "@/lib/db/client";
 import type { DbClient } from "@/lib/db/types";
@@ -18,6 +19,7 @@ import {
   selectAuthorProvider,
   selectIndependentReviewerProvider,
   type CliProviderTransportOptions,
+  type GeminiBillingStatus,
   type ProviderExecutionTransport,
   type ProviderFleetConfig,
 } from "@/lib/providers";
@@ -55,6 +57,57 @@ export function resolveWorkerProviderTransport(
   options: Pick<WorkerCliOptions, "providerTransport" | "cliTransportOptions"> = {},
 ): ProviderExecutionTransport {
   return options.providerTransport ?? createCliProviderTransport(options.cliTransportOptions);
+}
+
+/**
+ * Resolves the static operator fleet configuration for CLI worker invocations.
+ * Strictly fail-closed by default: when env vars are unset, all providers stay
+ * `enabled: false`, `gemini_free_api.billingStatus` is `"unknown"`, and
+ * `paidFallback` is immutably `false`.
+ *
+ * Explicit operator opt-in:
+ * - `XCURA_ENABLED_PROVIDERS`: comma-separated subset of
+ *   `gemini_free_api,codex_cli,claude_code` (unknown values are ignored).
+ * - `XCURA_GEMINI_BILLING_STATUS`: strictly exact match `"free_only_verified"`
+ *   unlocks Gemini's free-only billing check; `"billing_enabled"` maps to
+ *   `"billing_enabled"`; any other value stays `"unknown"` (fail-closed).
+ */
+export function resolveWorkerFleetConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ProviderFleetConfig {
+  const fleet = createDefaultProviderFleetConfig();
+  const validProviders = new Set<EligibleProvider>(CLI_PROVIDER_PRIORITY);
+
+  const rawEnabled = env.XCURA_ENABLED_PROVIDERS;
+  if (typeof rawEnabled === "string" && rawEnabled.trim().length > 0) {
+    for (const token of rawEnabled.split(",")) {
+      const normalized = token.trim();
+      if (validProviders.has(normalized as EligibleProvider)) {
+        const provider = normalized as EligibleProvider;
+        fleet[provider] = {
+          ...fleet[provider],
+          enabled: true,
+          paidFallback: false,
+        };
+      }
+    }
+  }
+
+  const rawBillingStatus = env.XCURA_GEMINI_BILLING_STATUS;
+  const geminiBillingStatus: GeminiBillingStatus =
+    rawBillingStatus === "free_only_verified"
+      ? "free_only_verified"
+      : rawBillingStatus === "billing_enabled"
+        ? "billing_enabled"
+        : "unknown";
+
+  fleet.gemini_free_api = {
+    ...fleet.gemini_free_api,
+    billingStatus: geminiBillingStatus,
+    paidFallback: false,
+  };
+
+  return fleet;
 }
 
 export interface WorkerRunSummary {
@@ -222,7 +275,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
 
     const drainJobs = async (): Promise<Record<string, unknown>> => {
       const drainNow = options.now ?? new Date();
-      const fleetConfig = options.fleetConfig ?? createDefaultProviderFleetConfig();
+      const fleetConfig = options.fleetConfig ?? resolveWorkerFleetConfig();
       const mockSuite = mock ? createMockProviderSuite() : null;
       const providerTransport = mock ? null : resolveWorkerProviderTransport(options);
       const allowedProviders = CLI_PROVIDER_PRIORITY.filter((provider) =>
@@ -281,9 +334,14 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
               continue;
             }
 
+            const effectiveAuthorProvider =
+              job.artifact?.draft && job.artifact.author_provider
+                ? job.artifact.author_provider
+                : authorChoice.selected;
+
             const reviewerChoice = await selectIndependentReviewerProvider(
               db,
-              authorChoice.selected,
+              effectiveAuthorProvider,
               job.brief.category,
               fleetConfig,
               {
@@ -303,7 +361,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
             });
 
             const reviewerProvider =
-              reviewerChoice.selected && reviewerChoice.selected !== authorChoice.selected
+              reviewerChoice.selected && reviewerChoice.selected !== effectiveAuthorProvider
                 ? reviewerChoice.selected
                 : null;
 
