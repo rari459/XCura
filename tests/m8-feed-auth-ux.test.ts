@@ -653,4 +653,438 @@ describe("M8b-2 — Live /api/feed auto-refresh UX, cycle-out & invite-only auth
     expect(harness.container.textContent).toContain("Account created. Live feed loaded.");
     expect(harness.container.querySelector(".admin-back-link")).toBeNull();
   });
+
+  it("resets private bookmarks, assessments, preferences, and authEmail on sign-out", async () => {
+    const sharedArticle = M1_FIXTURE_ARTICLES.find((a) => Boolean(a.payload.assessment))!;
+    const privateSavedArticle = makeLiveArticle(
+      "50000000-0000-4000-8000-000000000001",
+      "Private Saved Article",
+    );
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/auth/me") {
+        return new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 });
+      }
+      if (url === "/api/auth/login") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            user: { id: "u-private", role: "reader", email: "private.user@xcura.local" },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/auth/logout") {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (url === "/api/feed?limit=10") {
+        return new Response(
+          JSON.stringify(makeFeedResponse([sharedArticle, privateSavedArticle], null)),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/preferences") {
+        return new Response(
+          JSON.stringify({
+            version: 4,
+            preferences: { ...DEFAULT_USER_PREFERENCES, theme: "dark" },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/saved") {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                articleId: privateSavedArticle.id,
+                savedAt: "2026-12-20T01:00:00Z",
+                savedRevisionNumber: 1,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === `/api/assessments/${encodeURIComponent(sharedArticle.id)}/answer`) {
+        return new Response(
+          JSON.stringify({
+            correct: true,
+            explanation: "Server verified answer explanation.",
+            answered_day: "2026-12-20",
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/progress") {
+        return new Response(
+          JSON.stringify({
+            totals: { unseen: 2, exposed: 1, familiar: 0, understood: 1, retained: 0, applied: 0 },
+            total_concepts: 4,
+            due_reviews: 0,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    harness = await createDomHarness({ onLine: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      harness!.root.render(
+        React.createElement(XcuraShell, {
+          initialArticles: M1_FIXTURE_ARTICLES,
+          initialSavedIds: INITIAL_SAVED_BOOKMARK_IDS,
+          curriculum,
+          curatedPaths: CURATED_PATHS,
+          dailyFeedMax: 100,
+          initialDay: "2026-12-19",
+        }),
+      );
+      await flushPromises();
+    });
+
+    // Sign in via modal with a private email
+    const signInTrigger = harness.container.querySelector(".btn-auth") as HTMLButtonElement;
+    await act(async () => {
+      signInTrigger.click();
+    });
+
+    const emailInput = harness.container.querySelector("#auth-email") as HTMLInputElement;
+    const passwordInput = harness.container.querySelector("#auth-password") as HTMLInputElement;
+    const form = harness.container.querySelector(".auth-form") as HTMLFormElement;
+
+    await act(async () => {
+      setInputValue(harness!.dom, emailInput, "private.user@xcura.local");
+      setInputValue(harness!.dom, passwordInput, "PrivatePass123!");
+    });
+    await act(async () => {
+      form.dispatchEvent(new harness!.dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      await flushPromises();
+    });
+
+    // Verify server preferences (dark theme) and private bookmarks hydrated
+    expect(harness.dom.window.document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(harness.container.querySelector(".btn-theme")?.textContent?.trim()).toBe("Theme: Dark");
+    expect(harness.container.querySelector(".nav-badge")?.textContent?.trim()).toBe("1");
+
+    // Answer the assessment on sharedArticle while signed in
+    const card = harness.container.querySelector(
+      `article[data-article-id="${sharedArticle.id}"]`,
+    ) as HTMLElement;
+    const testMeBtn = Array.from(card.querySelectorAll("button.btn-action")).find(
+      (btn) => btn.textContent?.trim() === "Test me",
+    ) as HTMLButtonElement;
+    expect(testMeBtn).toBeTruthy();
+
+    await act(async () => {
+      testMeBtn.click();
+    });
+
+    const firstOption = card.querySelector(".quiz-option") as HTMLButtonElement;
+    await act(async () => {
+      firstOption.click();
+    });
+
+    const submitAnswerBtn = card.querySelector(".card-drawer .btn-primary") as HTMLButtonElement;
+    await act(async () => {
+      submitAnswerBtn.click();
+      await flushPromises();
+    });
+
+    expect(card.textContent).toContain("Tested");
+    expect(card.textContent).toContain("Server verified answer explanation.");
+
+    // Sign out
+    const signOutBtn = harness.container.querySelector(".btn-auth") as HTMLButtonElement;
+    await act(async () => {
+      signOutBtn.click();
+      await flushPromises();
+    });
+
+    // 1. Preferences reset to defaults & document data-theme synced back to system (removed)
+    expect(harness.dom.window.document.documentElement.getAttribute("data-theme")).toBeNull();
+    expect(harness.container.querySelector(".btn-theme")?.textContent?.trim()).toBe(
+      "Theme: System",
+    );
+
+    // 2. Bookmarks reset back to initialSavedIds defaults
+    expect(harness.container.querySelector(".nav-badge")?.textContent?.trim()).toBe(
+      String(INITIAL_SAVED_BOOKMARK_IDS.length),
+    );
+
+    // 3. Assessments reset to {} (shared fixture card is no longer marked "Tested")
+    const cardAfterSignOut = harness.container.querySelector(
+      `article[data-article-id="${sharedArticle.id}"]`,
+    ) as HTMLElement;
+    expect(cardAfterSignOut).not.toBeNull();
+    expect(
+      Array.from(cardAfterSignOut.querySelectorAll("button.btn-action")).some(
+        (btn) => btn.textContent?.trim() === "Test me",
+      ),
+    ).toBe(true);
+    expect(cardAfterSignOut.textContent).not.toContain("Server verified answer explanation.");
+
+    // 4. authEmail cleared so reopening the Sign in modal does not leak previous user's email
+    const signInAgain = harness.container.querySelector(".btn-auth") as HTMLButtonElement;
+    await act(async () => {
+      signInAgain.click();
+    });
+    const reopenedEmailInput = harness.container.querySelector("#auth-email") as HTMLInputElement;
+    expect(reopenedEmailInput.value).toBe("");
+  });
+
+  it("discards stale in-flight hydration responses that resolve after sign-out", async () => {
+    const staleHydratedArticle = makeLiveArticle(
+      "60000000-0000-4000-8000-000000000001",
+      "Stale Hydrated Article After Logout",
+    );
+
+    let resolveFeed!: (res: Response) => void;
+    let resolveSaved!: (res: Response) => void;
+    let resolvePrefs!: (res: Response) => void;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/auth/me") {
+        return new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 });
+      }
+      if (url === "/api/auth/login") {
+        return new Response(
+          JSON.stringify({ ok: true, user: { id: "u-race", role: "reader", email: "race@xcura.local" } }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/auth/logout") {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (url === "/api/feed?limit=10") {
+        return new Promise<Response>((resolve) => {
+          resolveFeed = resolve;
+        });
+      }
+      if (url === "/api/saved") {
+        return new Promise<Response>((resolve) => {
+          resolveSaved = resolve;
+        });
+      }
+      if (url === "/api/preferences") {
+        return new Promise<Response>((resolve) => {
+          resolvePrefs = resolve;
+        });
+      }
+      if (url === "/api/progress") {
+        return new Response(
+          JSON.stringify({
+            totals: { unseen: 1, exposed: 0, familiar: 0, understood: 0, retained: 0, applied: 0 },
+            total_concepts: 1,
+            due_reviews: 0,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    harness = await createDomHarness({ onLine: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      harness!.root.render(
+        React.createElement(XcuraShell, {
+          initialArticles: M1_FIXTURE_ARTICLES,
+          initialSavedIds: INITIAL_SAVED_BOOKMARK_IDS,
+          curriculum,
+          curatedPaths: CURATED_PATHS,
+          dailyFeedMax: 100,
+          initialDay: "2026-12-19",
+        }),
+      );
+      await flushPromises();
+    });
+
+    // Sign in -> login succeeds, hydration starts and stays in flight
+    const signInTrigger = harness.container.querySelector(".btn-auth") as HTMLButtonElement;
+    await act(async () => {
+      signInTrigger.click();
+    });
+    const emailInput = harness.container.querySelector("#auth-email") as HTMLInputElement;
+    const passwordInput = harness.container.querySelector("#auth-password") as HTMLInputElement;
+    const form = harness.container.querySelector(".auth-form") as HTMLFormElement;
+
+    await act(async () => {
+      setInputValue(harness!.dom, emailInput, "race@xcura.local");
+      setInputValue(harness!.dom, passwordInput, "ValidPass123!");
+    });
+    await act(async () => {
+      form.dispatchEvent(new harness!.dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      await flushPromises();
+    });
+
+    // User clicks Sign out while hydration requests are still in flight
+    const signOutBtn = harness.container.querySelector(".btn-auth") as HTMLButtonElement;
+    expect(signOutBtn.textContent?.trim()).toBe("Sign out");
+    await act(async () => {
+      signOutBtn.click();
+      await flushPromises();
+    });
+
+    // Now the stale hydration responses finally resolve
+    await act(async () => {
+      resolveFeed(
+        new Response(JSON.stringify(makeFeedResponse([staleHydratedArticle], null)), {
+          status: 200,
+        }),
+      );
+      resolveSaved(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                articleId: staleHydratedArticle.id,
+                savedAt: "2026-12-20T02:00:00Z",
+                savedRevisionNumber: 1,
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+      resolvePrefs(
+        new Response(
+          JSON.stringify({
+            version: 5,
+            preferences: { ...DEFAULT_USER_PREFERENCES, theme: "dark" },
+          }),
+          { status: 200 },
+        ),
+      );
+      await flushPromises();
+    });
+
+    // Signed-out fixture state must remain intact
+    expect(harness.container.textContent).toContain("Reviewed static fixtures · No AI required");
+    expect(harness.container.textContent).not.toContain("Stale Hydrated Article After Logout");
+    expect(harness.dom.window.document.documentElement.getAttribute("data-theme")).toBeNull();
+    expect(harness.container.querySelector(".nav-badge")?.textContent?.trim()).toBe(
+      String(INITIAL_SAVED_BOOKMARK_IDS.length),
+    );
+    expect(harness.container.querySelector(".status-banner")?.textContent).toContain(
+      "Signed out. Showing reviewed static fixtures.",
+    );
+  });
+
+  it("discards stale in-flight replenishLiveFeed /api/feed responses that resolve after sign-out", async () => {
+    const live1 = makeLiveArticle("70000000-0000-4000-8000-000000000001", "Live Replenish One");
+    const live2 = makeLiveArticle("70000000-0000-4000-8000-000000000002", "Live Replenish Two");
+    const live3 = makeLiveArticle("70000000-0000-4000-8000-000000000003", "Live Replenish Three");
+    const staleReplenished = makeLiveArticle(
+      "70000000-0000-4000-8000-000000000004",
+      "Stale Replenished Article After Logout",
+    );
+
+    let resolveReplenish!: (res: Response) => void;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/auth/me") {
+        return new Response(
+          JSON.stringify({ authenticated: true, user: { id: "u-replenish", role: "reader" } }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/auth/logout") {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (url === "/api/feed?limit=10") {
+        return new Response(
+          JSON.stringify(makeFeedResponse([live1, live2, live3], "cursor-slow")),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/feed?cursor=cursor-slow&limit=10") {
+        return new Promise<Response>((resolve) => {
+          resolveReplenish = resolve;
+        });
+      }
+      if (url === "/api/preferences") {
+        return new Response(
+          JSON.stringify({ version: 1, preferences: DEFAULT_USER_PREFERENCES }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/saved") {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      }
+      if (url === "/api/progress") {
+        return new Response(
+          JSON.stringify({
+            totals: { unseen: 3, exposed: 0, familiar: 0, understood: 0, retained: 0, applied: 0 },
+            total_concepts: 3,
+            due_reviews: 0,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    harness = await createDomHarness({ onLine: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      harness!.root.render(
+        React.createElement(XcuraShell, {
+          initialArticles: M1_FIXTURE_ARTICLES,
+          initialSavedIds: INITIAL_SAVED_BOOKMARK_IDS,
+          curriculum,
+          curatedPaths: CURATED_PATHS,
+          dailyFeedMax: 100,
+          initialDay: "2026-12-19",
+        }),
+      );
+      await flushPromises();
+    });
+
+    // Click Done on Live Replenish One (3 -> 2 remaining, starts in-flight replenishLiveFeed)
+    const doneBtn = harness.container.querySelector(
+      `article[data-article-id="${live1.id}"] .btn-action-complete`,
+    ) as HTMLButtonElement;
+    expect(doneBtn).toBeTruthy();
+
+    await act(async () => {
+      doneBtn.click();
+      await flushPromises();
+    });
+
+    // Sign out while replenishLiveFeed is still in flight
+    const signOutBtn = harness.container.querySelector(".btn-auth") as HTMLButtonElement;
+    await act(async () => {
+      signOutBtn.click();
+      await flushPromises();
+    });
+
+    // Stale replenish response resolves after sign-out
+    await act(async () => {
+      resolveReplenish(
+        new Response(JSON.stringify(makeFeedResponse([staleReplenished], null)), {
+          status: 200,
+        }),
+      );
+      await flushPromises();
+    });
+
+    // Signed-out fixture feed and cached feed must not be overwritten
+    expect(harness.container.textContent).toContain("Reviewed static fixtures · No AI required");
+    expect(harness.container.textContent).not.toContain("Stale Replenished Article After Logout");
+    expect(harness.container.textContent).not.toContain("Live Replenish Two");
+    expect(
+      harness.container.querySelector(`article[data-article-id="${M1_FIXTURE_ARTICLES[0]!.id}"]`),
+    ).not.toBeNull();
+    const cachedRaw = harness.dom.window.localStorage.getItem("xcura.m1.cached_feed.v1") ?? "";
+    expect(cachedRaw).not.toContain("Stale Replenished Article After Logout");
+  });
 });

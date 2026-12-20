@@ -79,6 +79,17 @@ interface AuthApiResponse {
 
 const FEED_REPLENISH_THRESHOLD = 2;
 
+function buildInitialBookmarks(
+  initialSavedIds: readonly string[],
+  initialDay: string,
+): BookmarkEntry[] {
+  return initialSavedIds.map((articleId) => ({
+    articleId,
+    savedAt: `${initialDay}T08:00:00Z`,
+    savedRevisionNumber: 1,
+  }));
+}
+
 function getBrowserTimezone(): string | undefined {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -133,11 +144,7 @@ export function XcuraShell({
   const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
 
   const [bookmarks, setBookmarks] = useState<BookmarkEntry[]>(() =>
-    initialSavedIds.map((articleId) => ({
-      articleId,
-      savedAt: `${initialDay}T08:00:00Z`,
-      savedRevisionNumber: 1,
-    })),
+    buildInitialBookmarks(initialSavedIds, initialDay),
   );
   const [likedIds, setLikedIds] = useState<string[]>([]);
   const [slideIndices, setSlideIndices] = useState<Record<string, number>>({});
@@ -157,12 +164,16 @@ export function XcuraShell({
   });
   const dismissedIdsRef = useRef<Set<string>>(new Set());
   const replenishingRef = useRef<boolean>(false);
+  const sessionEpochRef = useRef<number>(0);
   const signInButtonRef = useRef<HTMLButtonElement | null>(null);
   const authEmailInputRef = useRef<HTMLInputElement | null>(null);
 
   const hydrateAuthenticatedSession = useCallback(
     async (isCancelled?: () => boolean): Promise<boolean> => {
       if (typeof fetch !== "function") return false;
+      const requestEpoch = sessionEpochRef.current;
+      const isStale = () => Boolean(isCancelled?.()) || sessionEpochRef.current !== requestEpoch;
+
       setIsFeedLoading(true);
       try {
         const [feedRes, prefsRes, savedRes, progressRes] = await Promise.all([
@@ -172,11 +183,12 @@ export function XcuraShell({
           fetch("/api/progress", { credentials: "same-origin" }),
         ]);
 
-        if (isCancelled?.()) return false;
+        if (isStale()) return false;
 
         let feedLoaded = false;
         if (feedRes.ok) {
           const feedData = (await feedRes.json()) as FeedResponse;
+          if (isStale()) return false;
           const liveArticles = Array.isArray(feedData.items)
             ? feedData.items.map((item) => item.article)
             : [];
@@ -201,6 +213,7 @@ export function XcuraShell({
             version: number;
             preferences: UserPreferences;
           };
+          if (isStale()) return false;
           if (prefsData.preferences && validateUserPreferences(prefsData.preferences).valid) {
             setPreferences(prefsData.preferences);
             setPrefsVersion(prefsData.version);
@@ -216,6 +229,7 @@ export function XcuraShell({
               savedRevisionNumber: number;
             }>;
           };
+          if (isStale()) return false;
           if (Array.isArray(savedData.items)) {
             setBookmarks(
               savedData.items.map((item) => ({
@@ -233,6 +247,7 @@ export function XcuraShell({
             total_concepts: number;
             due_reviews: number;
           };
+          if (isStale()) return false;
           if (progData?.totals) {
             setServerProgress(progData);
           }
@@ -243,7 +258,7 @@ export function XcuraShell({
         // Stay cleanly on cached/fixture snapshot
         return false;
       } finally {
-        if (!isCancelled?.()) {
+        if (!isStale()) {
           setIsFeedLoading(false);
         }
       }
@@ -318,15 +333,17 @@ export function XcuraShell({
 
       // Hydrate from live authenticated PostgreSQL APIs when online
       void (async () => {
+        const mountEpoch = sessionEpochRef.current;
         try {
           const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
-          if (!meRes.ok || cancelled) return;
+          if (!meRes.ok || cancelled || sessionEpochRef.current !== mountEpoch) return;
           const me = (await meRes.json()) as {
             authenticated?: boolean;
             user?: { role?: string } | null;
           };
-          if (!me.authenticated || cancelled) return;
+          if (!me.authenticated || cancelled || sessionEpochRef.current !== mountEpoch) return;
 
+          sessionEpochRef.current += 1;
           setIsAuthenticated(true);
           setIsOwner(me.user?.role === "owner");
           await hydrateAuthenticatedSession(() => cancelled);
@@ -474,6 +491,7 @@ export function XcuraShell({
     }
 
     if (isAuthenticated && !isOffline) {
+      const requestEpoch = sessionEpochRef.current;
       void (async () => {
         try {
           const res = await fetch("/api/preferences", {
@@ -485,16 +503,20 @@ export function XcuraShell({
               ...next,
             }),
           });
+          if (sessionEpochRef.current !== requestEpoch) return;
           if (res.ok) {
             const data = (await res.json()) as { version: number };
+            if (sessionEpochRef.current !== requestEpoch) return;
             setPrefsVersion(data.version);
           } else if (res.status === 409) {
             const latest = await fetch("/api/preferences", { credentials: "same-origin" });
+            if (sessionEpochRef.current !== requestEpoch) return;
             if (latest.ok) {
               const latestData = (await latest.json()) as {
                 version: number;
                 preferences: UserPreferences;
               };
+              if (sessionEpochRef.current !== requestEpoch) return;
               setPrefsVersion(latestData.version);
               setPreferences(latestData.preferences);
               setSyncNotice("Settings were updated on another device; refreshed latest version.");
@@ -615,6 +637,7 @@ export function XcuraShell({
     if (!assessment) return;
 
     if (isAuthenticated && !isOffline) {
+      const requestEpoch = sessionEpochRef.current;
       void (async () => {
         try {
           const res = await fetch(`/api/assessments/${encodeURIComponent(record.id)}/answer`, {
@@ -627,12 +650,14 @@ export function XcuraShell({
               revealed_before_answer: false,
             }),
           });
+          if (sessionEpochRef.current !== requestEpoch) return;
           if (res.ok) {
             const data = (await res.json()) as {
               correct: boolean;
               explanation: string;
               answered_day: string;
             };
+            if (sessionEpochRef.current !== requestEpoch) return;
             setAssessments((prev) => ({
               ...prev,
               [record.id]: {
@@ -645,12 +670,14 @@ export function XcuraShell({
               },
             }));
             const progRes = await fetch("/api/progress", { credentials: "same-origin" });
+            if (sessionEpochRef.current !== requestEpoch) return;
             if (progRes.ok) {
               const progData = (await progRes.json()) as {
                 totals: Record<MasteryEvidenceLevel, number>;
                 total_concepts: number;
                 due_reviews: number;
               };
+              if (sessionEpochRef.current !== requestEpoch) return;
               if (progData?.totals) setServerProgress(progData);
             }
           }
@@ -682,6 +709,9 @@ export function XcuraShell({
       if (typeof window !== "undefined" && !window.navigator.onLine) return;
       if (replenishingRef.current) return;
 
+      const requestEpoch = sessionEpochRef.current;
+      const isStale = () => sessionEpochRef.current !== requestEpoch;
+
       replenishingRef.current = true;
       setIsFeedLoading(true);
       try {
@@ -691,6 +721,8 @@ export function XcuraShell({
           : "/api/feed?limit=10";
         const res = await fetch(url, { credentials: "same-origin" });
 
+        if (isStale()) return;
+
         if (res.status === 409) {
           setSyncNotice("A new feed day has started. Refresh the feed when ready.");
           setNextCursor(null);
@@ -699,6 +731,7 @@ export function XcuraShell({
 
         if (res.ok) {
           const data = (await res.json()) as FeedResponse;
+          if (isStale()) return;
           const fetched = Array.isArray(data.items)
             ? data.items.map((item) => item.article)
             : [];
@@ -726,8 +759,10 @@ export function XcuraShell({
       } catch {
         // Ignore transient network errors; keep local feed intact
       } finally {
-        replenishingRef.current = false;
-        setIsFeedLoading(false);
+        if (!isStale()) {
+          replenishingRef.current = false;
+          setIsFeedLoading(false);
+        }
       }
     },
     [isAuthenticated, isOffline, nextCursor],
@@ -900,6 +935,8 @@ export function XcuraShell({
         return;
       }
 
+      const authEpoch = ++sessionEpochRef.current;
+      replenishingRef.current = false;
       setIsAuthenticated(true);
       setIsOwner(body?.user?.role === "owner");
       dismissedIdsRef.current = new Set();
@@ -910,6 +947,9 @@ export function XcuraShell({
       setAuthError(null);
 
       const feedLoaded = await hydrateAuthenticatedSession();
+      if (sessionEpochRef.current !== authEpoch) {
+        return;
+      }
       if (feedLoaded) {
         setSyncNotice(
           authMode === "register"
@@ -931,6 +971,10 @@ export function XcuraShell({
   };
 
   const handleSignOut = async () => {
+    sessionEpochRef.current += 1;
+    replenishingRef.current = false;
+    setIsFeedLoading(false);
+
     try {
       await fetch("/api/auth/logout", {
         method: "POST",
@@ -949,8 +993,19 @@ export function XcuraShell({
     setDismissedIds([]);
     setFeedArticles(initialArticles);
     setFeedDay(initialDay);
+    setBookmarks(buildInitialBookmarks(initialSavedIds, initialDay));
+    setAssessments({});
+    setPreferences(DEFAULT_USER_PREFERENCES);
+    setPrefsVersion(1);
+    applyThemeToDocument(DEFAULT_USER_PREFERENCES.theme);
+    setAuthEmail("");
+    setAuthPassword("");
+    setAuthInviteCode("");
+    setAuthError(null);
     try {
       window.localStorage.setItem(CACHED_FEED_STORAGE_KEY, JSON.stringify(initialArticles));
+      window.localStorage.removeItem(PREFS_STORAGE_KEY);
+      window.localStorage.removeItem(BOOKMARKS_STORAGE_KEY);
     } catch {
       // Ignore storage quota errors
     }
