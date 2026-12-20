@@ -9,12 +9,15 @@ import type { DbClient } from "@/lib/db/types";
 import { planEditorialBriefs } from "@/lib/pipeline/planner";
 import { runPipelineJob } from "@/lib/pipeline/runner";
 import {
+  CLI_PROVIDER_PRIORITY,
+  createCliProviderTransport,
   createDefaultProviderFleetConfig,
   createMockProviderSuite,
   listProviderStates,
   RealProviderAdapter,
   selectAuthorProvider,
   selectIndependentReviewerProvider,
+  type CliProviderTransportOptions,
   type ProviderExecutionTransport,
   type ProviderFleetConfig,
 } from "@/lib/providers";
@@ -40,6 +43,18 @@ export interface WorkerCliOptions {
   config?: XcuraConfig;
   fleetConfig?: ProviderFleetConfig;
   providerTransport?: ProviderExecutionTransport;
+  cliTransportOptions?: CliProviderTransportOptions;
+}
+
+/**
+ * Resolves the execution transport for non-mock worker cycles.
+ * Defaults to `CliProviderTransport` across the NeurOs 3-provider CLI pool
+ * (`gemini_free_api -> codex_cli -> claude_code`) with G03 test guard & S03 env isolation.
+ */
+export function resolveWorkerProviderTransport(
+  options: Pick<WorkerCliOptions, "providerTransport" | "cliTransportOptions"> = {},
+): ProviderExecutionTransport {
+  return options.providerTransport ?? createCliProviderTransport(options.cliTransportOptions);
 }
 
 export interface WorkerRunSummary {
@@ -122,6 +137,14 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
   }
 
   const config = options.config ?? loadConfig();
+  if (
+    (config.paid_inference_budget_usd as number) !== 0 ||
+    (config.paid_fallback as boolean) !== false
+  ) {
+    throw new Error(
+      "Worker refused to run: paid_inference_budget_usd must be 0 and paid_fallback must be false.",
+    );
+  }
   const now = options.now ?? new Date();
   const ownsDb = !options.db;
   const db = options.db ?? createDbClient();
@@ -201,6 +224,10 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
       const drainNow = options.now ?? new Date();
       const fleetConfig = options.fleetConfig ?? createDefaultProviderFleetConfig();
       const mockSuite = mock ? createMockProviderSuite() : null;
+      const providerTransport = mock ? null : resolveWorkerProviderTransport(options);
+      const allowedProviders = CLI_PROVIDER_PRIORITY.filter((provider) =>
+        config.providers.includes(provider),
+      );
 
       for (let i = 0; i < maxJobs; i += 1) {
         const currentPause = await getPipelinePauseState(db);
@@ -237,7 +264,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
             const authorChoice = await selectAuthorProvider(db, job.brief.category, fleetConfig, {
               timezone: config.timezone,
               now: drainNow,
-              allowedProviders: config.providers,
+              allowedProviders,
             });
             if (!authorChoice.selected) {
               const deferUntil = new Date(drainNow.getTime() + computeBoundedBackoffMs(0));
@@ -262,7 +289,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
               {
                 timezone: config.timezone,
                 now: drainNow,
-                allowedProviders: config.providers,
+                allowedProviders,
               },
             );
 
@@ -271,17 +298,22 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
               provider: authorChoice.selected,
               operatorConfig: fleetConfig[authorChoice.selected],
               timezone: config.timezone,
-              transport: options.providerTransport,
+              transport: providerTransport!,
               now: () => drainNow,
             });
 
-            const reviewerAdapter = reviewerChoice.selected
+            const reviewerProvider =
+              reviewerChoice.selected && reviewerChoice.selected !== authorChoice.selected
+                ? reviewerChoice.selected
+                : null;
+
+            const reviewerAdapter = reviewerProvider
               ? new RealProviderAdapter({
                   db,
-                  provider: reviewerChoice.selected,
-                  operatorConfig: fleetConfig[reviewerChoice.selected],
+                  provider: reviewerProvider,
+                  operatorConfig: fleetConfig[reviewerProvider],
                   timezone: config.timezone,
-                  transport: options.providerTransport,
+                  transport: providerTransport!,
                   now: () => drainNow,
                 })
               : null;
@@ -346,6 +378,9 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
 
     await drainJobs();
 
+    const finalProviderStates = await listProviderStates(db);
+    const finalProvidersReady = finalProviderStates.filter((p) => p.status === "ready").length;
+
     const plannerWindow = scheduler.windows.find((w) => w.jobName === "planner");
     const plannedBriefs = Number(plannerWindow?.summary.planned_count ?? 0);
 
@@ -361,7 +396,7 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
       jobsPublished,
       jobsDeferredOrQuarantined,
       recoveredExpiredLeases,
-      providersReady,
+      providersReady: finalProvidersReady,
       paidInferenceBudgetUsd: config.paid_inference_budget_usd,
       paidFallback: config.paid_fallback,
       scheduler,
