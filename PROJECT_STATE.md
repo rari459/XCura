@@ -1,6 +1,6 @@
 # xcura v1.1 — Canonical Project State
 
-Updated: 2026-12-20 | Branch: `main` | Head: `8152c7c` (pre-state commit)
+Updated: 2026-12-20 | Branch: `main` | Head: `d0a3133` (pre-state commit)
 
 ## 1. Completed Milestones
 - **M0 (`NEU-75` / review `NEU-82`):** `feat/m0-scaffold` (`d4d4710`) — Next.js 16/TS monolith, SQL migrations (`pg` + `@electric-sql/pglite`), config/hard-constraint validation, fixtures, mock providers, `/healthz`, `neuros.yaml` (contract `0.1`). Tests: 16/16.
@@ -13,7 +13,8 @@ Updated: 2026-12-20 | Branch: `main` | Head: `8152c7c` (pre-state commit)
 - **M3 Hardening (`NEU-92` / review `NEU-93`):** `fix/m3-hardening` (`108ebec`, merged `d1d808d`) — Active-lease hijack protection & `fencingToken` verification (`runner.ts`), SSRF trailing-dot/redirect-body/IP-pinned TOCTOU (`ssrf.ts`), clearing `withdrawal_reason` on republish (`revisions.ts`), transactional `expandCurriculum` (`importer.ts`).
 - **M4 + Hardening + Fencing (`NEU-79`/`NEU-94`, `NEU-95`/`NEU-96`, `NEU-97`/`NEU-98`):** `feat/m4-providers-worker` (`d633bbe`) + `fix/m4-hardening` (`f146336`) + `fix/m3-m4-worker-fencing` (`d1d808d`) — Fail-closed provider probes/adapters & zero paid fallback (`G03`, `S03`), atomic provider caps/cooldowns, owner-only `/api/admin/import` manual artifact import, DB-backed worker lease/fencing/catch-up (`G08`), runnable `npm run worker:run` / `neuros.yaml`. Tests: 106/106.
 - **M5a + Hardening (`NEU-99`/`NEU-102`, `NEU-103`/`NEU-104`):** `feat/m5a-admin-apis` (`6654e59`) + `fix/m5a-hardening` (`1dae24e`) — Migration `0005_m5_admin_ops.sql` (`pipeline_controls`), owner-only audited `/api/admin/*` APIs (`S01`, explicit `unknown` quota/cost), atomic pause+audit transaction, `429` + `admin.brief.rejected` on `plan_next` cap-race, mid-cycle worker pause re-check. Tests: 115/115.
-- **M5b + Hardening (`NEU-100`/`NEU-105`, `NEU-106`/`NEU-107`):** `feat/m5b-backup-runbook-ci` (`1d78c9f`) + `fix/m5b-hardening` (`8152c7c`) — Transactional (`REPEATABLE READ`) DB backup/restore library & CLIs (`db:backup`, `db:restore`, 25 tables + JSONB round-trip, `O01`), `<500ms` p95 feed latency benchmark, `docs/RUNBOOK.md`, `.github/workflows/ci.yml` (`--no-file-parallelism` + `tests/helpers/db-reset.ts`). Verified on `main`: `typecheck`, `lint`, `build` (0 Turbopack warnings), `neuros validate --json`, `worker:run -- --mock --dry-run`, **24/24 test files (118/118 tests)**.
+- **M5b + Hardening (`NEU-100`/`NEU-105`, `NEU-106`/`NEU-107`):** `feat/m5b-backup-runbook-ci` (`1d78c9f`) + `fix/m5b-hardening` (`8152c7c`) — Transactional (`REPEATABLE READ`) DB backup/restore library & CLIs (`db:backup`, `db:restore`, 25 tables + JSONB round-trip, `O01`), `<500ms` p95 feed latency benchmark, `docs/RUNBOOK.md`, `.github/workflows/ci.yml` (`--no-file-parallelism` + `tests/helpers/db-reset.ts`). Tests: 118/118.
+- **M5c + Hardening (`NEU-101`/`NEU-112`, `NEU-113`/`NEU-114`):** `feat/m5c-admin-ui-e2e` (`5e99966`) + `fix/m5c-hardening` (`d0a3133`) — Owner `/admin` dashboard UI (`AdminDashboard.tsx`, `XcuraShell.tsx` nav, `globals.css`), theme sync (`data-theme`/`prefers-color-scheme`), full mutation network-error & `/api/admin/jobs` error banners, Playwright + axe-core E2E/a11y suite (`U01`, `tests/e2e/m5-admin.spec.ts`, `tests/m5-admin-ui-a11y.test.ts`). Verified on `main`: `typecheck`, `lint`, `build` (0 Turbopack warnings), `neuros validate --json`, `worker:run -- --mock --dry-run`, **25/25 test files (127/127 tests)**.
 
 ## 2. Key Modules & Interfaces
 - **DB & Migrations:** `migrations/0001_init.sql`, `0002_m2_auth_and_state.sql`, `0003_m2_rls_hardening.sql`, `0003_m3_pipeline_state.sql`, `0004_m4_providers_scheduler.sql`, `0005_m5_admin_ops.sql`; `src/lib/db/{client,migrations,bootstrap,backup,backup-cli,restore-cli}.ts` (`npm run db:backup` / `db:restore`); `tests/helpers/db-reset.ts`. Next additive migration prefix: `0006_*`.
@@ -23,8 +24,8 @@ Updated: 2026-12-20 | Branch: `main` | Head: `8152c7c` (pre-state commit)
 - **Auth, Admin & Security:** `src/lib/auth/{index,password,session}.ts`, `src/lib/admin/{index,service}.ts` (`writeAdminAuditEvent` accepts `DbTxClient`), `src/lib/security/redact.ts`, `src/lib/api/{errors,rate-limit}.ts` (`pruneExpiredRateLimits`, `retry-after` on `429`).
 - **Feed & Mastery:** `src/lib/feed/{calendar,cursor,ranker,service,index}.ts` (`MIN_PRODUCTION_CURSOR_SECRET_LENGTH`), `src/lib/mastery/{assessment,events,progress,index}.ts`.
 - **Curriculum, Sources & Pipeline:** `src/lib/curriculum/{importer,index}.ts`, `src/lib/sources/{catalog,ssrf,retriever,index}.ts`, `src/lib/pipeline/{types,caps,planner,visual-schemas,gate,reviewer,runner,revisions,manual-import,index}.ts`.
-- **UI & PWA:** `src/components/{shell/XcuraShell,feed/ArticleCard,visuals/*,explore/ExploreTab,saved/SavedTab,you/YouTab}.tsx`, `src/lib/ui/{types,offline-queue,preferences,sanitize}.ts`, `public/{manifest.webmanifest,sw.js}`.
-- **Routes:** `/`, `/healthz`, `/api/auth/{register,login,logout,me}`, `/api/feed`, `/api/articles/[id]`, `/api/explore`, `/api/saved`, `/api/saved/[id]`, `/api/preferences`, `/api/events`, `/api/assessments/[id]/answer`, `/api/progress`, `/api/admin/{health,import,jobs,jobs/[id]/retry,briefs,pause,articles/[id]/withdraw}`.
+- **UI & PWA:** `src/components/{shell/XcuraShell,admin/AdminDashboard,feed/ArticleCard,visuals/*,explore/ExploreTab,saved/SavedTab,you/YouTab}.tsx`, `src/lib/ui/{types,offline-queue,preferences,sanitize}.ts`, `public/{manifest.webmanifest,sw.js}`, `tests/e2e/m5-admin.spec.ts`.
+- **Routes:** `/`, `/admin`, `/healthz`, `/api/auth/{register,login,logout,me}`, `/api/feed`, `/api/articles/[id]`, `/api/explore`, `/api/saved`, `/api/saved/[id]`, `/api/preferences`, `/api/events`, `/api/assessments/[id]/answer`, `/api/progress`, `/api/admin/{health,import,jobs,jobs/[id]/retry,briefs,pause,articles/[id]/withdraw}`.
 
 ## 3. Architectural Decisions & Conventions
 - **Stack:** Modular monolith — Next.js 16.5 (App Router, Turbopack), TypeScript strict, PostgreSQL (`pg` runtime; `@electric-sql/pglite` in Vitest), `neuros.yaml` contract `0.1`.
@@ -34,8 +35,8 @@ Updated: 2026-12-20 | Branch: `main` | Head: `8152c7c` (pre-state commit)
 - **API & Turbopack Hygiene:** `ApiError` + `handleApiError` (`{ code, message, request_id }`); preferences use optimistic concurrency (`version`); keep App Router routes free of `src/lib/db/migrations.ts` barrel imports (0 Turbopack tracing warnings).
 
 ## 4. Known Issues / Hardening Follow-ups
-- None open (all M0–M5b hardening items merged and verified on `main`). WIP snapshot for remaining M5c slice preserved on `wip/m5-snapshot` (`6cc3e8b`).
+- None open (all M0–M5c milestones and hardening items merged and verified on `main`).
 
 ## 5. Active / Next Milestones
-- **Active — M5c (`NEU-101`, `todo`, `feat/m5c-admin-ui-e2e`):** Owner Admin dashboard UI (`/admin`, `AdminDashboard.tsx`, `XcuraShell.tsx`, `globals.css`) & Playwright + axe-core E2E/a11y suite (`U01`, `tests/e2e/m5-admin.spec.ts`).
-- **Parked (`backlog`):** M6 (`NEU-81` — bounded batch benchmark, full acceptance test matrix, operator sign-off report).
+- **Active — M6 (`NEU-81`, `todo`, `feat/m6-benchmark-signoff`):** Bounded batch benchmark within 25/day caps, full acceptance test matrix (`F01–F11`, `M01`, `G01–G08`, `S01–S03`, `U01`, `O01`), operator sign-off report.
+- **Parked (`backlog`):** M7a (`NEU-109` — Firebase App Hosting & Supabase Cloud Postgres), M7b (`NEU-110` — NeurOs DBOS scheduled feed-generation worker).
