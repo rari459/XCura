@@ -1,0 +1,16 @@
+{
+  "apphosting": {
+    "backendId": "xcura-web",
+    "rootDir": "/",
+    "ignore": [
+      "node_modules",
+      ".git",
+      ".next",
+      "coverage",
+      "playwright-report",
+      "test-results",
+      "firebase-debug.log",
+      "firebase-debug.*.log"
+    ]
+  }
+}

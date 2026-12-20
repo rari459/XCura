@@ -1,0 +1,43 @@
+# Firebase App Hosting configuration for xcura v1.1 (Next.js 16 App Router SSR + /api/*).
+# Secrets are managed in Cloud Secret Manager via `firebase apphosting:secrets:set`.
+# Never commit real credentials or connection strings to this file.
+
+runConfig:
+  minInstances: 0
+  maxInstances: 4
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+
+env:
+  # Supabase Cloud PostgreSQL connection string (pooled runtime URL with ?sslmode=require).
+  - variable: DATABASE_URL
+    secret: DATABASE_URL
+    availability:
+      - RUNTIME
+
+  # HMAC signing secret (>= 32 chars) for paginated feed cursors.
+  - variable: XCURA_CURSOR_SECRET
+    secret: XCURA_CURSOR_SECRET
+    availability:
+      - RUNTIME
+
+  # Hard constraints: $0 paid inference budget and zero paid fallback.
+  - variable: XCURA_PAID_INFERENCE_BUDGET_USD
+    value: "0"
+    availability:
+      - BUILD
+      - RUNTIME
+
+  - variable: XCURA_PAID_FALLBACK
+    value: "false"
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # Default IANA timezone for daily feed slots and 25/day caps.
+  - variable: XCURA_TIMEZONE
+    value: "America/Los_Angeles"
+    availability:
+      - BUILD
+      - RUNTIME
