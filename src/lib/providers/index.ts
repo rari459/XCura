@@ -30,6 +30,16 @@ export {
   createGeminiFreeApiAdapter,
 } from "./adapters";
 export {
+  CLI_PROVIDER_COMMANDS,
+  CLI_PROVIDER_PRIORITY,
+  CliProviderTransport,
+  buildDraftPrompt,
+  buildReviewPrompt,
+  classifyCliError,
+  createCliProviderTransport,
+  parseStrictJsonResponse,
+} from "./cli-transport";
+export {
   AUTHOR_ROUTING_PREFERENCES,
   RESEARCH_PLANNING_PREFERENCES,
   selectAuthorProvider,
@@ -70,4 +80,8 @@ export type {
   ProviderExecutionTransport,
   RealProviderAdapterOptions,
 } from "./adapters";
+export type {
+  CliCommandSpec,
+  CliProviderTransportOptions,
+} from "./cli-transport";
 export type { ProviderRoutingDecision } from "./router";
