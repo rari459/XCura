@@ -1352,22 +1352,50 @@ export function XcuraShell({
               { id: "saved", label: "Saved" },
               { id: "you", label: "You" },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`nav-tab ${activeTab === tab.id ? "nav-tab-active" : ""}`}
-              aria-current={activeTab === tab.id ? "page" : undefined}
-              onClick={() => switchTab(tab.id)}
-            >
-              <span>{tab.label}</span>
-              {tab.id === "saved" && bookmarks.length > 0 && (
-                <span className="nav-badge" aria-label={`${bookmarks.length} saved`}>
-                  {bookmarks.length}
+          ).map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className={`nav-tab ${isActive ? "nav-tab-active" : ""}`}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => switchTab(tab.id)}
+              >
+                <span className="nav-tab-icon" aria-hidden="true">
+                  {tab.id === "feed" && (
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill={isActive ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                      <polyline points="9 22 9 12 15 12 15 22" />
+                    </svg>
+                  )}
+                  {tab.id === "explore" && (
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={isActive ? "2.4" : "2"} strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                  )}
+                  {tab.id === "saved" && (
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill={isActive ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+                    </svg>
+                  )}
+                  {tab.id === "you" && (
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill={isActive ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M20 21a8 8 0 0 0-16 0" />
+                    </svg>
+                  )}
                 </span>
-              )}
-            </button>
-          ))}
+                <span className="nav-tab-label">{tab.label}</span>
+                {tab.id === "saved" && bookmarks.length > 0 && (
+                  <span className="nav-badge" aria-label={`${bookmarks.length} saved`}>
+                    {bookmarks.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </nav>
     </div>
