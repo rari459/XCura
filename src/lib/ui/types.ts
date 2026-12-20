@@ -125,6 +125,8 @@ export type QueuedEventType =
   | "like"
   | "unlike"
   | "slide_view"
+  | "complete"
+  | "skip"
   | "assessment_answer";
 
 export interface OfflineQueuedEvent {

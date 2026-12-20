@@ -32,6 +32,8 @@ interface ArticleCardProps {
   explanationsEnabled: boolean;
   assessmentRecord?: AssessmentRecord;
   onAnswerAssessment: (record: FixtureArticleRecord, optionIndex: number) => void;
+  onComplete?: (record: FixtureArticleRecord) => void;
+  onSkip?: (record: FixtureArticleRecord) => void;
 }
 
 export function ArticleCard({
@@ -46,6 +48,8 @@ export function ArticleCard({
   explanationsEnabled,
   assessmentRecord,
   onAnswerAssessment,
+  onComplete,
+  onSkip,
 }: ArticleCardProps) {
   const { payload } = record;
   const totalSlides = payload.slides.length;
@@ -265,6 +269,28 @@ export function ArticleCard({
         >
           More
         </button>
+
+        {onComplete && (
+          <button
+            type="button"
+            className="btn-action btn-action-complete"
+            aria-label={`Mark ${payload.title} as done`}
+            onClick={() => onComplete(record)}
+          >
+            Done
+          </button>
+        )}
+
+        {onSkip && (
+          <button
+            type="button"
+            className="btn-action btn-action-skip"
+            aria-label={`Skip ${payload.title}`}
+            onClick={() => onSkip(record)}
+          >
+            Skip
+          </button>
+        )}
       </div>
 
       {/* Drawers */}
