@@ -13,11 +13,20 @@ describe("M7b NeurOs DBOS Scheduled Worker & Deploy Contract", () => {
     await resetDbClient();
   });
 
-  it("parses --once alongside --mock, --dry-run, and --max-jobs without breaking existing defaults", () => {
+  it("parses --once and --require-postgres alongside --mock, --dry-run, and --max-jobs without breaking existing defaults", () => {
     expect(parseWorkerCliArgs(["--once", "--mock", "--dry-run"])).toEqual({
       once: true,
       mock: true,
       dryRun: true,
+      forceSchedule: false,
+      maxJobs: 3,
+    });
+
+    expect(parseWorkerCliArgs(["--once", "--require-postgres"])).toEqual({
+      once: true,
+      requirePostgres: true,
+      mock: false,
+      dryRun: false,
       forceSchedule: false,
       maxJobs: 3,
     });
@@ -36,6 +45,54 @@ describe("M7b NeurOs DBOS Scheduled Worker & Deploy Contract", () => {
       forceSchedule: false,
       maxJobs: 2,
     });
+  });
+
+  it("fails closed when --require-postgres or XCURA_REQUIRE_POSTGRES=true is set without DATABASE_URL, while --once --mock --dry-run passes on PGlite", async () => {
+    const prevDatabaseUrl = process.env.DATABASE_URL;
+    const prevRequirePostgres = process.env.XCURA_REQUIRE_POSTGRES;
+    delete process.env.DATABASE_URL;
+    delete process.env.XCURA_REQUIRE_POSTGRES;
+
+    try {
+      await expect(
+        runWorkerCycle({
+          once: true,
+          requirePostgres: true,
+        }),
+      ).rejects.toThrow(/DATABASE_URL is required/i);
+
+      process.env.XCURA_REQUIRE_POSTGRES = "true";
+      await expect(
+        runWorkerCycle({
+          once: true,
+        }),
+      ).rejects.toThrow(/DATABASE_URL is required/i);
+
+      delete process.env.XCURA_REQUIRE_POSTGRES;
+      const smokeSummary = await runWorkerCycle({
+        once: true,
+        mock: true,
+        dryRun: true,
+        maxJobs: 2,
+        now: new Date("2026-12-20T22:00:00.000Z"),
+      });
+      expect(smokeSummary.status).toBe("ok");
+      expect(smokeSummary.mode).toBe("dry_run_mock");
+      expect(smokeSummary.dbEngine).toBe("pglite");
+      expect(smokeSummary.paidInferenceBudgetUsd).toBe(0);
+      expect(smokeSummary.paidFallback).toBe(false);
+    } finally {
+      if (prevDatabaseUrl === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = prevDatabaseUrl;
+      }
+      if (prevRequirePostgres === undefined) {
+        delete process.env.XCURA_REQUIRE_POSTGRES;
+      } else {
+        process.env.XCURA_REQUIRE_POSTGRES = prevRequirePostgres;
+      }
+    }
   });
 
   it("executes a single --once --mock --dry-run worker cycle deterministically under $0 paid inference", async () => {
@@ -100,6 +157,11 @@ describe("M7b NeurOs DBOS Scheduled Worker & Deploy Contract", () => {
     expect(compose).toContain("XCURA_DAILY_FIRST_PUBLICATIONS_MAX: \"25\"");
     expect(compose).toContain("sslmode=require");
     expect(compose).toContain('["--once", "--mock", "--dry-run"]');
+    expect(compose).toContain('["--once", "--require-postgres"]');
+    expect(compose).toContain("npm run worker:run -- --once --require-postgres");
+    expect(compose).toContain('XCURA_REQUIRE_POSTGRES: "true"');
+    expect(compose).toContain("DATABASE_URL: ${DATABASE_URL:-}");
+    expect(compose).not.toContain("${DATABASE_URL:?");
     expect(compose).toContain("xcura-dbos-worker:");
     expect(compose).toContain("xcura-dbos-worker-smoke:");
     expect(compose).toContain("xcura-dbos-worker-loop:");
@@ -107,6 +169,25 @@ describe("M7b NeurOs DBOS Scheduled Worker & Deploy Contract", () => {
     // No hardcoded credentials or connection strings with passwords
     expect(dockerfile).not.toMatch(/postgresql:\/\/[^<\s]+:[^<\s]+@/i);
     expect(compose).not.toMatch(/postgresql:\/\/[^<\s]+:[^<\s]+@/i);
+
+    // Root .dockerignore hygiene for compose build context: ../..
+    const dockerignorePath = path.join(ROOT, ".dockerignore");
+    expect(fs.existsSync(dockerignorePath)).toBe(true);
+    const dockerignoreLines = fs
+      .readFileSync(dockerignorePath, "utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    for (const requiredEntry of [
+      ".git",
+      "node_modules",
+      ".next",
+      ".env*",
+      "playwright-report",
+      "test-results",
+      "coverage",
+    ]) {
+      expect(dockerignoreLines).toContain(requiredEntry);
+    }
   });
 
   it("documents Supabase DATABASE_URL, $0 defaults, smoke test, and compose startup in docs/FIREBASE_DEPLOY.md", () => {

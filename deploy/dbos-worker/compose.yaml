@@ -40,9 +40,10 @@ services:
     environment:
       <<: *worker-env
       # Supply Supabase direct or session pooler URL (:5432) with ?sslmode=require via host env.
-      DATABASE_URL: ${DATABASE_URL:?Set Supabase direct/session pooler DATABASE_URL with sslmode=require}
+      DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
-    command: ["--once"]
+      XCURA_REQUIRE_POSTGRES: "true"
+    command: ["--once", "--require-postgres"]
 
   # Deterministic smoke-test target (--once --mock --dry-run) with zero outbound calls or DB writes.
   xcura-dbos-worker-smoke:
@@ -53,6 +54,7 @@ services:
       <<: *worker-env
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
+      XCURA_REQUIRE_POSTGRES: "false"
     command: ["--once", "--mock", "--dry-run"]
 
   # Optional standalone scheduled loop (relies on DB-backed scheduler_runs idempotency & <=25/day caps).
@@ -62,13 +64,18 @@ services:
     restart: unless-stopped
     environment:
       <<: *worker-env
-      DATABASE_URL: ${DATABASE_URL:?Set Supabase direct/session pooler DATABASE_URL with sslmode=require}
+      DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
+      XCURA_REQUIRE_POSTGRES: "true"
       WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-1800}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
+        if [ -z "$${DATABASE_URL:-}" ]; then
+          echo "DATABASE_URL is required for xcura-dbos-worker-loop (set Supabase direct/session pooler URL with ?sslmode=require)" >&2
+          exit 1
+        fi
         while true; do
-          npm run worker:run -- --once || true
+          npm run worker:run -- --once --require-postgres || true
           sleep "$${WORKER_INTERVAL_SECONDS:-1800}"
         done

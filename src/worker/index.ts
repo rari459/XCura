@@ -33,6 +33,7 @@ export interface WorkerCliOptions {
   mock?: boolean;
   dryRun?: boolean;
   forceSchedule?: boolean;
+  requirePostgres?: boolean;
   maxJobs?: number;
   now?: Date;
   db?: DbClient;
@@ -65,6 +66,7 @@ export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
   let mock = false;
   let dryRun = false;
   let forceSchedule = false;
+  let requirePostgres = false;
   let maxJobs = 3;
 
   for (const arg of argv) {
@@ -76,6 +78,8 @@ export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
       dryRun = true;
     } else if (arg === "--force-schedule") {
       forceSchedule = true;
+    } else if (arg === "--require-postgres") {
+      requirePostgres = true;
     } else if (arg.startsWith("--max-jobs=")) {
       const parsed = Number(arg.slice("--max-jobs=".length));
       if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 25) {
@@ -84,9 +88,14 @@ export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
     }
   }
 
-  return once
-    ? { once: true, mock, dryRun, forceSchedule, maxJobs }
-    : { mock, dryRun, forceSchedule, maxJobs };
+  const options: WorkerCliOptions = { mock, dryRun, forceSchedule, maxJobs };
+  if (once) {
+    options.once = true;
+  }
+  if (requirePostgres) {
+    options.requirePostgres = true;
+  }
+  return options;
 }
 
 /**
@@ -97,9 +106,21 @@ export function parseWorkerCliArgs(argv: readonly string[]): WorkerCliOptions {
  * - `--once`: explicitly executes a single bounded worker cycle and exits.
  * - `--dry-run`: checks DB readiness and previews editorial plan without mutating articles/caps.
  * - `--mock`: runs full catch-up + job processing deterministically using mock providers.
+ * - `--require-postgres` (or `XCURA_REQUIRE_POSTGRES=true`): fails closed when `DATABASE_URL` is
+ *   unset/empty or resolves to a non-PostgreSQL engine instead of falling back to ephemeral PGlite.
  * - default (no `--mock`): strictly fail-closed real providers (`$0` paid inference, `paid_fallback: false`).
  */
 export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<WorkerRunSummary> {
+  const requirePostgres =
+    options.requirePostgres ??
+    process.env.XCURA_REQUIRE_POSTGRES?.trim().toLowerCase() === "true";
+
+  if (requirePostgres && !options.db && !process.env.DATABASE_URL?.trim()) {
+    throw new Error(
+      "DATABASE_URL is required when --require-postgres / XCURA_REQUIRE_POSTGRES is enabled (refusing to fall back to ephemeral PGlite).",
+    );
+  }
+
   const config = options.config ?? loadConfig();
   const now = options.now ?? new Date();
   const ownsDb = !options.db;
@@ -110,6 +131,12 @@ export async function runWorkerCycle(options: WorkerCliOptions = {}): Promise<Wo
   const errors: string[] = [];
 
   try {
+    if (requirePostgres && db.engine !== "postgres") {
+      throw new Error(
+        `PostgreSQL database engine is required when --require-postgres / XCURA_REQUIRE_POSTGRES is enabled (got "${db.engine}").`,
+      );
+    }
+
     await ensureDbReady(db, { seedIfEmpty: true });
     const readiness = await checkDbReadiness(db);
     const conceptCountRes = await db.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM concepts");

@@ -1,0 +1,25 @@
+# Version control
+.git
+.gitignore
+
+# Dependencies & Next.js build output
+node_modules
+.next
+out
+*.tsbuildinfo
+
+# Local environment & secrets
+.env
+.env*
+
+# Test, coverage, and Playwright artifacts
+playwright-report
+test-results
+coverage
+
+# Local DB & logs
+.pglite
+*.db
+*.sqlite
+*.log
+.DS_Store
