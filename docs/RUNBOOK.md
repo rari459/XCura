@@ -83,7 +83,7 @@ CLI flags:
 - Missed daily runs are caught up with `on_missed: catch_up_one` (at most one missed day per cycle, still bounded by `25/day` caps).
 
 ### Pausing & Resuming Generation
-Operators can pause or resume generation via the owner-only Admin API (the `/admin` UI is planned for M5c):
+Operators can pause or resume generation from the owner-only `/admin` dashboard UI or directly via the Admin API:
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/admin/pause \
@@ -146,7 +146,7 @@ curl -X POST http://127.0.0.1:3000/api/admin/import \
   -d @./path/to/article-import.json
 ```
 
-Note: Admin operations are currently API-only (`/api/admin/*`); the `/admin` dashboard UI is planned for M5c.
+The owner-only `/admin` operations dashboard UI provides interactive controls for all of the endpoints above (reserve/cap visibility, provider health and explicit `unknown` quota/cost status, pause toggle, job retry, manual brief requests, manual artifact import, article withdraw/revalidate, and recent audit events).
 
 ---
 

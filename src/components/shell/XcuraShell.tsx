@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ExploreTab } from "@/components/explore/ExploreTab";
@@ -78,6 +79,7 @@ export function XcuraShell({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [feedShortage, setFeedShortage] = useState<string | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isOwner, setIsOwner] = useState<boolean>(false);
   const [serverProgress, setServerProgress] = useState<{
     totals: Record<MasteryEvidenceLevel, number>;
     total_concepts: number;
@@ -178,10 +180,14 @@ export function XcuraShell({
         try {
           const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
           if (!meRes.ok || cancelled) return;
-          const me = (await meRes.json()) as { authenticated?: boolean };
+          const me = (await meRes.json()) as {
+            authenticated?: boolean;
+            user?: { role?: string } | null;
+          };
           if (!me.authenticated || cancelled) return;
 
           setIsAuthenticated(true);
+          setIsOwner(me.user?.role === "owner");
 
           const [feedRes, prefsRes, savedRes, progressRes] = await Promise.all([
             fetch("/api/feed?limit=10", { credentials: "same-origin" }),
@@ -661,6 +667,11 @@ export function XcuraShell({
               <span className="sync-pill" role="status">
                 {offlineQueue.length} pending sync
               </span>
+            )}
+            {isOwner && (
+              <Link href="/admin" className="btn-secondary admin-back-link">
+                Admin
+              </Link>
             )}
             <button
               type="button"
