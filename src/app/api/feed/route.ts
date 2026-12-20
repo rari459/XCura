@@ -18,6 +18,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const cursor = url.searchParams.get("cursor");
     const limitParam = url.searchParams.get("limit");
+    const hideInteracted = url.searchParams.get("include_interacted") !== "true";
 
     let limit = DEFAULT_FEED_PAGE_LIMIT;
     if (limitParam !== null && limitParam !== "") {
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
       cursor,
       limit,
       dailyMax: config.daily_feed_max,
+      hideInteracted,
     });
 
     return NextResponse.json(response, {

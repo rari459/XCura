@@ -263,6 +263,7 @@ export interface GetFeedOptions {
   limit?: number;
   dailyMax?: number;
   now?: Date;
+  hideInteracted?: boolean;
 }
 
 export async function getFeedPage(
@@ -401,6 +402,26 @@ export async function getFeedPage(
       }
 
       // Fetch the committed slice for this page
+      const hideInteractedClause = options.hideInteracted
+        ? `
+           AND rs.completed_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM interactions ix
+             WHERE ix.user_id = fs.user_id
+               AND ix.article_id = fs.article_id
+               AND ix.event_type IN ('complete', 'skip')
+           )
+           AND COALESCE((
+             SELECT ix.event_type
+             FROM interactions ix
+             WHERE ix.user_id = fs.user_id
+               AND ix.article_id = fs.article_id
+               AND ix.event_type IN ('like', 'unlike')
+             ORDER BY ix.created_at DESC
+             LIMIT 1
+           ), '') <> 'like'`
+        : "";
+
       const pageRes = await tx.query<{
         position: number;
         article_id: string;
@@ -435,7 +456,7 @@ export async function getFeedPage(
          LEFT JOIN reading_state rs ON rs.user_id = fs.user_id AND rs.article_id = fs.article_id
          WHERE fs.user_id = $1
            AND fs.day = $2
-           AND fs.position BETWEEN $3 AND $4
+           AND fs.position BETWEEN $3 AND $4${hideInteractedClause}
          ORDER BY fs.position ASC`,
         [auth.userId, resolvedDay.day, startPos, targetEndPos],
       );
