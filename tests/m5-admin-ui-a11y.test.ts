@@ -3,9 +3,10 @@ import path from "node:path";
 
 import axe from "axe-core";
 import { JSDOM } from "jsdom";
-import React from "react";
+import React, { act } from "react";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AdminDashboard, type AdminDashboardProps } from "@/components/admin/AdminDashboard";
 
@@ -190,5 +191,347 @@ describe("M5c — Admin Dashboard UI & axe-core accessibility (U01, O01)", () =>
     expect(css).toContain(".admin-grid");
     expect(css).toContain(".admin-table-wrap");
     expect(css).toContain("overflow-x: auto");
+  });
+});
+
+interface AdminDomHarness {
+  dom: JSDOM;
+  container: HTMLDivElement;
+  root: Root;
+  cleanup: () => Promise<void>;
+}
+
+async function createAdminDomHarness(options?: {
+  initialDataTheme?: string;
+  prefersDark?: boolean;
+}): Promise<AdminDomHarness> {
+  const dom = new JSDOM("<!DOCTYPE html><html lang='en'><body><div id='root'></div></body></html>", {
+    pretendToBeVisual: true,
+    url: "http://127.0.0.1:3000/admin",
+  });
+
+  if (options?.initialDataTheme) {
+    dom.window.document.documentElement.setAttribute("data-theme", options.initialDataTheme);
+  }
+
+  Object.defineProperty(dom.window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      matches: Boolean(options?.prefersDark && query === "(prefers-color-scheme: dark)"),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
+
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("window", dom.window);
+  vi.stubGlobal("self", dom.window);
+  vi.stubGlobal("document", dom.window.document);
+  vi.stubGlobal("navigator", dom.window.navigator);
+  vi.stubGlobal("HTMLElement", dom.window.HTMLElement);
+  vi.stubGlobal("HTMLInputElement", dom.window.HTMLInputElement);
+  vi.stubGlobal("HTMLTextAreaElement", dom.window.HTMLTextAreaElement);
+  vi.stubGlobal("HTMLSelectElement", dom.window.HTMLSelectElement);
+  vi.stubGlobal("Event", dom.window.Event);
+  vi.stubGlobal("MouseEvent", dom.window.MouseEvent);
+
+  const { createRoot } = await import("react-dom/client");
+  const container = dom.window.document.getElementById("root") as HTMLDivElement;
+  const root = createRoot(container);
+
+  return {
+    dom,
+    container,
+    root,
+    cleanup: async () => {
+      await act(async () => {
+        root.unmount();
+      });
+      dom.window.close();
+      vi.unstubAllGlobals();
+      delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    },
+  };
+}
+
+function setControlValue(
+  dom: JSDOM,
+  el: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+) {
+  const proto =
+    el instanceof dom.window.HTMLTextAreaElement
+      ? dom.window.HTMLTextAreaElement.prototype
+      : dom.window.HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  setter?.call(el, value);
+  el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+}
+
+function flushAsync(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe("M5c Hardening — AdminDashboard network errors, jobsRes failures & theme sync", () => {
+  let harness: AdminDomHarness | null = null;
+
+  afterEach(async () => {
+    if (harness) {
+      await harness.cleanup();
+      harness = null;
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("syncs initial theme button with existing documentElement[data-theme='dark'] and toggles on first click", async () => {
+    harness = await createAdminDomHarness({ initialDataTheme: "dark" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 })),
+    );
+
+    await act(async () => {
+      harness!.root.render(React.createElement(AdminDashboard, { initialAuthState: "unauthenticated" }));
+      await flushAsync();
+    });
+
+    const themeBtn = harness.container.querySelector(".btn-theme") as HTMLButtonElement;
+    expect(themeBtn).not.toBeNull();
+    expect(themeBtn.textContent).toContain("Theme: Dark");
+    expect(themeBtn.getAttribute("aria-label")).toContain("Current: dark");
+
+    await act(async () => {
+      themeBtn.click();
+    });
+
+    expect(themeBtn.textContent).toContain("Theme: Light");
+    expect(harness.dom.window.document.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("syncs initial theme from prefers-color-scheme: dark when data-theme is unset", async () => {
+    harness = await createAdminDomHarness({ prefersDark: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 })),
+    );
+
+    await act(async () => {
+      harness!.root.render(React.createElement(AdminDashboard, { initialAuthState: "unauthenticated" }));
+      await flushAsync();
+    });
+
+    const themeBtn = harness.container.querySelector(".btn-theme") as HTMLButtonElement;
+    expect(themeBtn.textContent).toContain("Theme: Dark");
+  });
+
+  it("surfaces error banner when /api/admin/jobs returns non-OK on initial load and Refresh", async () => {
+    harness = await createAdminDomHarness();
+    let jobsCallCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/health")) {
+          return new Response(JSON.stringify(SAMPLE_HEALTH), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.startsWith("/api/admin/jobs")) {
+          jobsCallCount += 1;
+          if (jobsCallCount === 1) {
+            return new Response(JSON.stringify({ message: "Jobs query timed out." }), {
+              status: 503,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("Internal error", { status: 500 });
+        }
+        return new Response("Not Found", { status: 404 });
+      }),
+    );
+
+    await act(async () => {
+      harness!.root.render(React.createElement(AdminDashboard));
+      await flushAsync();
+    });
+
+    let alertBanner = harness.container.querySelector('[role="alert"]');
+    expect(alertBanner?.textContent).toBe("Jobs query timed out.");
+
+    const refreshBtn = Array.from(harness.container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Refresh",
+    ) as HTMLButtonElement;
+    expect(refreshBtn).toBeDefined();
+
+    await act(async () => {
+      refreshBtn.click();
+      await flushAsync();
+    });
+
+    alertBanner = harness.container.querySelector('[role="alert"]');
+    expect(alertBanner?.textContent).toBe("Failed to load admin jobs.");
+  });
+
+  it("catches network errors in handleLogin without unhandled rejection", async () => {
+    harness = await createAdminDomHarness();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.startsWith("/api/admin/health")) {
+            return new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 });
+          }
+          throw new TypeError("Failed to fetch");
+        }),
+      );
+
+      await act(async () => {
+        harness!.root.render(React.createElement(AdminDashboard, { initialAuthState: "unauthenticated" }));
+        await flushAsync();
+      });
+
+      const emailInput = harness.container.querySelector('input[type="email"]') as HTMLInputElement;
+      const passwordInput = harness.container.querySelector('input[type="password"]') as HTMLInputElement;
+      const form = harness.container.querySelector("form") as HTMLFormElement;
+
+      await act(async () => {
+        setControlValue(harness!.dom, emailInput, "owner@example.com");
+        setControlValue(harness!.dom, passwordInput, "secret-password");
+      });
+
+      await act(async () => {
+        form.dispatchEvent(new harness!.dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        await flushAsync();
+      });
+
+      const alertBanner = harness.container.querySelector('[role="alert"]');
+      expect(alertBanner?.textContent).toBe("Network error while signing in.");
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
+  it("catches network errors in all authenticated admin mutation handlers without unhandled rejections", async () => {
+    harness = await createAdminDomHarness();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (init?.method === "POST") {
+            throw new TypeError("Network connection reset");
+          }
+          if (url.startsWith("/api/admin/health")) {
+            return new Response(JSON.stringify(SAMPLE_HEALTH), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (url.startsWith("/api/admin/jobs")) {
+            return new Response(JSON.stringify(SAMPLE_JOBS), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("Not Found", { status: 404 });
+        }),
+      );
+
+      await act(async () => {
+        harness!.root.render(
+          React.createElement(AdminDashboard, {
+            initialAuthState: "owner",
+            initialHealth: SAMPLE_HEALTH,
+            initialJobsData: SAMPLE_JOBS,
+          }),
+        );
+        await flushAsync();
+      });
+
+      const findButton = (label: string) =>
+        Array.from(harness!.container.querySelectorAll("button")).find(
+          (b) => b.textContent?.trim() === label,
+        ) as HTMLButtonElement;
+
+      // 1. handleTogglePause
+      await act(async () => {
+        findButton("Pause Generation").click();
+        await flushAsync();
+      });
+      expect(harness.container.querySelector('[role="alert"]')?.textContent).toBe(
+        "Network error while updating pause state.",
+      );
+
+      // 2. handleRetryJob
+      await act(async () => {
+        findButton("Retry").click();
+        await flushAsync();
+      });
+      expect(harness.container.querySelector('[role="alert"]')?.textContent).toBe(
+        "Network error while retrying job.",
+      );
+
+      // 3. handleCreateBrief
+      const briefForm = findButton("Enqueue Brief").closest("form") as HTMLFormElement;
+      await act(async () => {
+        briefForm.dispatchEvent(new harness!.dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        await flushAsync();
+      });
+      expect(harness.container.querySelector('[role="alert"]')?.textContent).toBe(
+        "Network error while submitting manual brief.",
+      );
+
+      // 4. handleManualImport
+      const importTextarea = harness.container.querySelector("textarea") as HTMLTextAreaElement;
+      const importForm = importTextarea.closest("form") as HTMLFormElement;
+      await act(async () => {
+        setControlValue(harness!.dom, importTextarea, '{"article":{}}');
+      });
+      await act(async () => {
+        importForm.dispatchEvent(new harness!.dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        await flushAsync();
+      });
+      expect(harness.container.querySelector('[role="alert"]')?.textContent).toBe(
+        "Network error while importing artifact.",
+      );
+
+      // 5a. handleArticleAction (withdraw)
+      await act(async () => {
+        findButton("Withdraw").click();
+        await flushAsync();
+      });
+      expect(harness.container.querySelector('[role="alert"]')?.textContent).toBe(
+        "Network error while performing article withdraw.",
+      );
+
+      // 5b. handleArticleAction (revalidate)
+      await act(async () => {
+        findButton("Revalidate").click();
+        await flushAsync();
+      });
+      expect(harness.container.querySelector('[role="alert"]')?.textContent).toBe(
+        "Network error while performing article revalidate.",
+      );
+
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 });

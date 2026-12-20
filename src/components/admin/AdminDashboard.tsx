@@ -179,6 +179,27 @@ export function AdminDashboard({
     }
   };
 
+  // Sync initial theme with documentElement[data-theme] or system color scheme on mount
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || typeof document === "undefined") return;
+      const attr = document.documentElement.getAttribute("data-theme");
+      if (attr === "dark" || attr === "light") {
+        setTheme(attr);
+      } else if (
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+      ) {
+        setTheme("dark");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loadDashboard = useCallback(
     async (filterStatus: string = "") => {
       try {
@@ -203,10 +224,13 @@ export function AdminDashboard({
 
         const query = filterStatus ? `?status=${encodeURIComponent(filterStatus)}` : "";
         const jobsRes = await fetch(`/api/admin/jobs${query}`, { credentials: "same-origin" });
-        if (jobsRes.ok) {
-          const jobsJson = (await jobsRes.json()) as AdminJobsResponse;
-          setJobsData(jobsJson);
+        if (!jobsRes.ok) {
+          const err = (await jobsRes.json().catch(() => ({}))) as { message?: string };
+          setBanner({ kind: "error", text: err.message ?? "Failed to load admin jobs." });
+          return;
         }
+        const jobsJson = (await jobsRes.json()) as AdminJobsResponse;
+        setJobsData(jobsJson);
       } catch {
         setBanner({ kind: "error", text: "Network error while loading admin dashboard." });
       }
@@ -241,8 +265,16 @@ export function AdminDashboard({
         setAuthState("owner");
 
         const jobsRes = await fetch("/api/admin/jobs", { credentials: "same-origin" });
-        if (!cancelled && jobsRes.ok) {
-          const jobsJson = (await jobsRes.json()) as AdminJobsResponse;
+        if (cancelled) return;
+        if (!jobsRes.ok) {
+          const err = (await jobsRes.json().catch(() => ({}))) as { message?: string };
+          if (!cancelled) {
+            setBanner({ kind: "error", text: err.message ?? "Failed to load admin jobs." });
+          }
+          return;
+        }
+        const jobsJson = (await jobsRes.json()) as AdminJobsResponse;
+        if (!cancelled) {
           setJobsData(jobsJson);
         }
       } catch {
@@ -275,6 +307,8 @@ export function AdminDashboard({
       }
       setLoginPassword("");
       await loadDashboard("");
+    } catch {
+      setBanner({ kind: "error", text: "Network error while signing in." });
     } finally {
       setBusy(false);
     }
@@ -306,6 +340,8 @@ export function AdminDashboard({
       });
       setPauseReason("");
       await loadDashboard(statusFilter);
+    } catch {
+      setBanner({ kind: "error", text: "Network error while updating pause state." });
     } finally {
       setBusy(false);
     }
@@ -326,6 +362,8 @@ export function AdminDashboard({
       }
       setBanner({ kind: "info", text: `Job ${jobId.slice(0, 8)} requeued for worker execution.` });
       await loadDashboard(statusFilter);
+    } catch {
+      setBanner({ kind: "error", text: "Network error while retrying job." });
     } finally {
       setBusy(false);
     }
@@ -370,6 +408,8 @@ export function AdminDashboard({
         : `Queued ${json.created?.length ?? 0} planned brief job(s).`;
       setBanner({ kind: "info", text: createdMsg });
       await loadDashboard(statusFilter);
+    } catch {
+      setBanner({ kind: "error", text: "Network error while submitting manual brief." });
     } finally {
       setBusy(false);
     }
@@ -407,6 +447,8 @@ export function AdminDashboard({
       });
       setImportJson("");
       await loadDashboard(statusFilter);
+    } catch {
+      setBanner({ kind: "error", text: "Network error while importing artifact." });
     } finally {
       setBusy(false);
     }
@@ -444,6 +486,8 @@ export function AdminDashboard({
         });
       }
       await loadDashboard(statusFilter);
+    } catch {
+      setBanner({ kind: "error", text: `Network error while performing article ${action}.` });
     } finally {
       setBusy(false);
     }
